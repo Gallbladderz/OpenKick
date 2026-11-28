@@ -28,8 +28,19 @@ data class DownloadEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val workId: String,
     val durationSec: Long? = null,
-    val channelAvatarUrl: String? = null
+    val channelAvatarUrl: String? = null,
+    /** Kick channel id + broadcast start, persisted so offline chat can be fetched later. */
+    val channelId: Long? = null,
+    val chatStartedAt: String? = null,
+    /** Offline chat download state: NONE, QUEUED, DOWNLOADING, COMPLETED, PARTIAL, FAILED, CANCELLED. */
+    val chatStatus: String = ChatDownloadStatus.NONE.name,
+    val chatProgress: Int = 0,
+    val chatWorkId: String? = null,
+    /** How much earlier (ms) the first saved HLS segment starts than the requested trim start. */
+    val trimOffsetMs: Long = 0L
 )
+
+enum class ChatDownloadStatus { NONE, QUEUED, DOWNLOADING, COMPLETED, PARTIAL, FAILED, CANCELLED }
 
 enum class DownloadMediaType { CLIP, VOD }
 enum class DownloadStatus { QUEUED, DOWNLOADING, COMPLETED, FAILED, CANCELLED }

@@ -59,6 +59,20 @@ abstract class DownloadDao {
     """)
     abstract suspend fun complete(id: String, workId: String, path: String, bytes: Long): Int
 
+    @Query("""
+        UPDATE downloads SET channelId = :channelId, chatStartedAt = :startedAt, trimOffsetMs = :trimOffsetMs
+        WHERE id = :id
+    """)
+    abstract suspend fun updateChatSource(id: String, channelId: Long?, startedAt: String?, trimOffsetMs: Long)
+
+    @Query("""
+        UPDATE downloads SET chatStatus = :status, chatProgress = :progress WHERE id = :id
+    """)
+    abstract suspend fun updateChatStatus(id: String, status: String, progress: Int)
+
+    @Query("UPDATE downloads SET chatWorkId = :workId WHERE id = :id")
+    abstract suspend fun updateChatWorkId(id: String, workId: String?)
+
     @Query("DELETE FROM downloads WHERE id = :id AND status NOT IN ('QUEUED', 'DOWNLOADING')")
     abstract suspend fun deleteInactive(id: String)
 }

@@ -93,6 +93,33 @@ internal class DownloadEngine(private val factory: DataSource.Factory) {
         }
     }
 
+    /**
+     * Start of the first actually saved video segment, in seconds from the
+     * broadcast start. For a trimmed download the first segment can start
+     * earlier than the requested [DownloadEntity.startSec] (segments are
+     * whole units), so chat must be offset by the difference or it drifts.
+     * Returns null when the URL is not HLS or the playlist cannot be read.
+     */
+    suspend fun firstSegmentStartSec(url: String, entry: DownloadEntity): Long? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!url.isHls()) return@runCatching null
+                val top = playlist(Uri.parse(url))
+                val master = top as? HlsMultivariantPlaylist
+                val variants = master?.orderedVariants().orEmpty()
+                val variant = if (entry.qualityKey == null) variants.firstOrNull()
+                else variants.firstOrNull { it.format.quality().key == entry.qualityKey }
+                val video = when {
+                    top is HlsMediaPlaylist -> top
+                    variant != null -> playlist(variant.url, master) as? HlsMediaPlaylist
+                    else -> null
+                } ?: return@runCatching null
+                val indices = video.selected(entry)
+                val first = indices.firstOrNull() ?: return@runCatching null
+                video.segments.take(first).sumOf { it.durationUs } / 1_000_000L
+            }.getOrNull()
+        }
+
     private fun HlsMediaPlaylist.selected(entry: DownloadEntity): List<Int> {
         if (entry.endSec != null && entry.endSec > ceil(durationUs / 1_000_000.0).toLong()) {
             throw IOException("range")

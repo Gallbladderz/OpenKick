@@ -72,6 +72,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.data.local.ChatDownloadStatus
 import com.gallbladderz.openkick.core.data.local.DownloadEntity
 import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.data.local.DownloadStatus
@@ -81,6 +82,7 @@ import com.gallbladderz.openkick.core.player.vodProgressKey
 import com.gallbladderz.openkick.core.ui.utils.formatTime
 import com.gallbladderz.openkick.features.player.components.RecordedInfoPanel
 import com.gallbladderz.openkick.features.player.components.RecordedPlayerPlaceholder
+import com.gallbladderz.openkick.features.player.components.OfflineChatReplayPanel
 import com.gallbladderz.openkick.features.player.components.RecordedPlayerScreen
 import com.gallbladderz.openkick.features.player.components.RecordedShareButton
 import kotlinx.coroutines.delay
@@ -157,6 +159,7 @@ internal fun DownloadsScreen(onBack: () -> Unit, onPlay: (String) -> Unit) {
                             onCancel = { scope.launch { runDownloadAction(context) { repository.cancel(entry.id) } } },
                             onRetry = { scope.launch { runDownloadAction(context) { repository.retry(entry.id) } } },
                             onDelete = { deleting = entry.id },
+                            onRetryChat = { scope.launch { runDownloadAction(context) { repository.retryChat(entry.id) } } },
                             onShare = {
                                 if (sharing == null) {
                                     sharing = entry.id
@@ -193,7 +196,8 @@ internal fun DownloadsScreen(onBack: () -> Unit, onPlay: (String) -> Unit) {
 @Composable
 private fun DownloadRow(
     entry: DownloadEntity, onPlay: () -> Unit, onCancel: () -> Unit, onRetry: () -> Unit,
-    onDelete: () -> Unit, onShare: () -> Unit, sharing: Boolean
+    onDelete: () -> Unit, onShare: () -> Unit, sharing: Boolean,
+    onRetryChat: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -238,6 +242,21 @@ private fun DownloadRow(
                 }
                 !completed -> Text(status, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
+            if (completed) {
+                val chatText = when (entry.chatStatus) {
+                    ChatDownloadStatus.DOWNLOADING.name ->
+                        stringResource(R.string.chat_downloading, entry.chatProgress)
+                    ChatDownloadStatus.COMPLETED.name -> stringResource(R.string.chat_downloaded)
+                    ChatDownloadStatus.PARTIAL.name -> stringResource(R.string.chat_download_partial)
+                    ChatDownloadStatus.FAILED.name -> stringResource(R.string.chat_download_failed)
+                    ChatDownloadStatus.CANCELLED.name -> stringResource(R.string.chat_download_failed)
+                    ChatDownloadStatus.QUEUED.name -> stringResource(R.string.chat_download_queued)
+                    else -> null
+                }
+                chatText?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
         }
         Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp), enabled = !sharing) {
@@ -250,11 +269,22 @@ private fun DownloadRow(
                             text = { Text(stringResource(R.string.download_cancel)) },
                             onClick = { menuOpen = false; onCancel() }
                         )
-                    completed ->
+                    completed -> {
                         DropdownMenuItem(
                             text = { Text(stringResource(entry.shareLabel())) },
                             onClick = { menuOpen = false; onShare() }
                         )
+                        if (entry.chatStatus in listOf(
+                                ChatDownloadStatus.FAILED.name, ChatDownloadStatus.PARTIAL.name,
+                                ChatDownloadStatus.CANCELLED.name
+                            )
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_retry)) },
+                                onClick = { menuOpen = false; onRetryChat() }
+                            )
+                        }
+                    }
                     else ->
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.retry)) },
@@ -350,7 +380,8 @@ internal fun OfflineDownloadScreen(
         }
     }
     RecordedPlayerScreen(
-        player, dragState, entry.title, entry.channelName, onBack, offline = true
+        player, dragState, entry.title, entry.channelName, onBack, offline = true,
+        chat = { playback, modifier -> OfflineChatReplayPanel(entry, playback, modifier) }
     ) { playback ->
         RecordedInfoPanel(
             title = entry.title,

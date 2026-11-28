@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.data.local.DownloadDao
 import com.gallbladderz.openkick.core.data.local.DownloadEntity
+import com.gallbladderz.openkick.core.data.local.ChatDownloadStatus
 import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.data.local.DownloadStatus
 import kotlinx.coroutines.Dispatchers
@@ -85,11 +86,37 @@ internal class DownloadsRepository(private val context: Context, private val dao
         }
     }
 
+    /** Re-enqueue only the chat download for a completed video (manual retry). */
+    suspend fun retryChat(id: String) = withContext(NonCancellable + Dispatchers.IO) {
+        changes.withLock {
+            val entry = dao.get(id) ?: return@withLock
+            if (entry.status != DownloadStatus.COMPLETED) return@withLock
+            if (entry.chatStatus !in listOf(
+                    ChatDownloadStatus.FAILED.name, ChatDownloadStatus.PARTIAL.name,
+                    ChatDownloadStatus.CANCELLED.name, ChatDownloadStatus.NONE.name
+                )
+            ) return@withLock
+            val request = OneTimeWorkRequestBuilder<ChatDownloadWorker>()
+                .setInputData(workDataOf(ChatDownloadWorker.DOWNLOAD_ID to id))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            dao.updateChatStatus(id, ChatDownloadStatus.QUEUED.name, 0)
+            dao.updateChatWorkId(id, request.id.toString())
+            workManager.enqueue(request)
+        }
+    }
+
     suspend fun cancel(id: String) = withContext(NonCancellable + Dispatchers.IO) {
         changes.withLock {
             val entry = dao.get(id) ?: return@withLock
             if (dao.updateActive(id, entry.workId, DownloadStatus.CANCELLED, entry.progress) != 0) {
                 workManager.cancelWorkById(UUID.fromString(entry.workId)).result.get()
+            } else if (entry.status == DownloadStatus.COMPLETED) {
+                // Video is already complete: cancelling only stops its chat job.
+                entry.chatWorkId?.let {
+                    runCatching { workManager.cancelWorkById(UUID.fromString(it)).result.get() }
+                    dao.updateChatStatus(id, ChatDownloadStatus.CANCELLED.name, entry.chatProgress)
+                }
             }
         }
     }
@@ -143,6 +170,10 @@ internal class DownloadsRepository(private val context: Context, private val dao
                 zip.setLevel(Deflater.NO_COMPRESSION)
                 for (asset in file.parentFile?.listFiles().orEmpty().sortedBy { it.name }) {
                     currentCoroutineContext().ensureActive()
+                    // Chat history is private to this device: never include
+                    // chat.json, chat-XXXX.json or chat-manifest.json in a
+                    // shared ZIP, even though they sit in the same directory.
+                    if (isOfflineChatFile(asset.name)) continue
                     zip.putNextEntry(ZipEntry(asset.name))
                     asset.inputStream().buffered().use { input ->
                         val buffer = ByteArray(64 * 1024)
