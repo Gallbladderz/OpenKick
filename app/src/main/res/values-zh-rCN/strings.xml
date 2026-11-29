@@ -133,6 +133,16 @@
     <string name="chat_replay_empty">当前时刻没有消息</string>
     <string name="chat_replay_unavailable">此录制内容不支持聊天回放</string>
     <string name="chat_replay_retry">重新加载聊天</string>
+    <string name="chat_replay_saved">聊天回放 · 已离线保存</string>
+    <string name="chat_replay_offline_not_downloaded">此下载未保存聊天记录</string>
+    <string name="chat_downloading">正在下载聊天记录 · %1$d%%</string>
+    <string name="chat_downloaded">聊天记录已离线保存</string>
+    <string name="chat_download_partial">聊天记录已部分保存</string>
+    <string name="chat_download_failed">聊天记录下载失败</string>
+    <string name="chat_download_queued">聊天记录等待下载</string>
+    <string name="chat_retry">重试下载聊天记录</string>
+    <string name="chat_download_cancel">取消下载聊天记录</string>
+    <string name="chat_download_cancelled">聊天记录下载已取消</string>
     <string name="chat_text_size_value">文字大小：%1$d%%</string>
     <string name="clip_views_duration">%1$s 次观看 • %2$s</string>
     <string name="clips_tab">剪辑</string>

@@ -42,6 +42,7 @@ import com.gallbladderz.openkick.features.home.HomeRepository
 import com.gallbladderz.openkick.features.home.HomeViewModel
 import com.gallbladderz.openkick.features.notifications.StreamCheckWorker
 import com.gallbladderz.openkick.features.downloads.DownloadEngine
+import com.gallbladderz.openkick.features.downloads.ChatDownloadWorker
 import com.gallbladderz.openkick.features.downloads.DownloadWorker
 import com.gallbladderz.openkick.features.downloads.DownloadsRepository
 import com.gallbladderz.openkick.features.player.ChatRepository
@@ -126,6 +127,7 @@ val appModule = module {
     single<LocalFollowingDataSource> { LocalFollowingDataSource(get<com.gallbladderz.openkick.core.data.local.FollowsDao>()) }
     workerOf(::StreamCheckWorker)
     workerOf(::DownloadWorker)
+    workerOf(::ChatDownloadWorker)
 
     single<okhttp3.OkHttpClient> {
         okhttp3.OkHttpClient.Builder()
@@ -249,7 +251,7 @@ val appModule = module {
             AppDatabase::class.java,
             "openkick_db"
         )
-            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .fallbackToDestructiveMigration()
             .build()
     }

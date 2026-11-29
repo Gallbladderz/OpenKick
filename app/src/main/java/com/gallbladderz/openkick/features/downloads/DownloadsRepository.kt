@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.data.local.DownloadDao
 import com.gallbladderz.openkick.core.data.local.DownloadEntity
+import com.gallbladderz.openkick.core.data.local.ChatDownloadStatus
 import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.data.local.DownloadStatus
 import kotlinx.coroutines.Dispatchers
@@ -85,11 +86,29 @@ internal class DownloadsRepository(private val context: Context, private val dao
         }
     }
 
+    /** Re-enqueue only the chat download for a completed video (manual retry). */
+    suspend fun retryChat(id: String) = withContext(NonCancellable + Dispatchers.IO) {
+        changes.withLock {
+            val entry = dao.get(id) ?: return@withLock
+            if (entry.status != DownloadStatus.COMPLETED) return@withLock
+            if (entry.chatStatus !in listOf(
+                    ChatDownloadStatus.FAILED.name, ChatDownloadStatus.PARTIAL.name,
+                    ChatDownloadStatus.CANCELLED.name, ChatDownloadStatus.NONE.name
+                )
+            ) return@withLock
+            if (entry.chatReplaySource() != null && entry.chatMediaRange() != null) {
+                scheduleChatDownload(workManager, dao, entry)
+            }
+        }
+    }
+
     suspend fun cancel(id: String) = withContext(NonCancellable + Dispatchers.IO) {
         changes.withLock {
             val entry = dao.get(id) ?: return@withLock
             if (dao.updateActive(id, entry.workId, DownloadStatus.CANCELLED, entry.progress) != 0) {
                 workManager.cancelWorkById(UUID.fromString(entry.workId)).result.get()
+            } else {
+                cancelChatWork(id)
             }
         }
     }
@@ -107,6 +126,14 @@ internal class DownloadsRepository(private val context: Context, private val dao
                     downloadDirectory(context, entry).deleteRecursively()
                 }
             }
+            chatWorkScheduling.withLock {
+                for (entry in dao.getActiveChats()) {
+                    val workId = entry.chatWorkId ?: continue
+                    val work = workManager.getWorkInfoById(UUID.fromString(workId)).get()
+                    val status = chatStatusAfterWorkerExit(work?.state, entry.chatProgress) ?: continue
+                    dao.updateChatStatus(entry.id, workId, status.name, entry.chatProgress)
+                }
+            }
         }
     }
 
@@ -114,10 +141,19 @@ internal class DownloadsRepository(private val context: Context, private val dao
         changes.withLock {
             val entry = dao.get(id) ?: return@withLock
             if (entry.status == DownloadStatus.QUEUED || entry.status == DownloadStatus.DOWNLOADING) return@withLock
+            cancelChatWork(id)
             val directory = downloadDirectory(context, entry).parentFile ?: return@withLock
             if (directory.exists() && !directory.deleteRecursively()) throw IOException()
             File(context.cacheDir, "download-shares/$id.zip").delete()
             dao.deleteInactive(id)
+        }
+    }
+
+    private suspend fun cancelChatWork(id: String) = chatWorkScheduling.withLock {
+        val workId = dao.get(id)?.chatWorkId
+        if (dao.cancelChat(id) != 0) {
+            workManager.cancelUniqueWork(chatWorkName(id)).result.get()
+            workId?.let { workManager.cancelWorkById(UUID.fromString(it)).result.get() }
         }
     }
 
@@ -143,6 +179,10 @@ internal class DownloadsRepository(private val context: Context, private val dao
                 zip.setLevel(Deflater.NO_COMPRESSION)
                 for (asset in file.parentFile?.listFiles().orEmpty().sortedBy { it.name }) {
                     currentCoroutineContext().ensureActive()
+                    // Chat history is private to this device: never include
+                    // chat.json, chat-XXXX.json or chat-manifest.json in a
+                    // shared ZIP, even though they sit in the same directory.
+                    if (isOfflineChatFile(asset.name)) continue
                     zip.putNextEntry(ZipEntry(asset.name))
                     asset.inputStream().buffered().use { input ->
                         val buffer = ByteArray(64 * 1024)

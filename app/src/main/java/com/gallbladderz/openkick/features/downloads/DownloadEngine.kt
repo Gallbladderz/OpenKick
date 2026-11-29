@@ -48,12 +48,12 @@ internal class DownloadEngine(private val factory: DataSource.Factory) {
         entry: DownloadEntity,
         directory: File,
         progress: suspend (Int) -> Unit
-    ): File {
+    ): DownloadedMedia {
         if (!url.isHls()) {
             check(entry.startSec == null && entry.endSec == null) { "range" }
-            return File(directory, "video.mp4").also { file ->
-                copy(Uri.parse(url), file, onProgress = progress)
-            }
+            val file = File(directory, "video.mp4")
+            copy(Uri.parse(url), file, onProgress = progress)
+            return DownloadedMedia(file)
         }
         val top = playlist(Uri.parse(url))
         val master = top as? HlsMultivariantPlaylist
@@ -74,6 +74,9 @@ internal class DownloadEngine(private val factory: DataSource.Factory) {
         val audio = audioRendition?.url?.let { playlist(it, master) as? HlsMediaPlaylist
             ?: throw IOException("playlist") }
         val videoIndices = video.selected(entry)
+        val first = video.segments[videoIndices.first()]
+        val last = video.segments[videoIndices.last()]
+        val replayRange = savedSegmentRange(first.relativeStartTimeUs, last.relativeStartTimeUs, last.durationUs)
         val audioIndices = audio?.let {
             downloadSegmentIndices(it.segments.map { segment -> segment.durationUs }, entry.startSec, entry.endSec)
         }.orEmpty()
@@ -81,16 +84,17 @@ internal class DownloadEngine(private val factory: DataSource.Factory) {
         val count = videoIndices.size.toLong() + audioIndices.size
         val advance: suspend () -> Unit = { progress((++finished * 100 / count).toInt().coerceAtMost(99)) }
         writePlaylist(video, videoIndices, directory, "video", advance)
-        if (audio == null || audioIndices.isEmpty()) return File(directory, "video.m3u8")
+        if (audio == null || audioIndices.isEmpty()) return DownloadedMedia(File(directory, "video.m3u8"), replayRange)
         writePlaylist(audio, audioIndices, directory, "audio", advance)
         val bandwidth = (variant?.format?.peakBitrate ?: 0).coerceAtLeast(1)
-        return File(directory, "index.m3u8").apply {
+        val file = File(directory, "index.m3u8").apply {
             writeText(
                 "#EXTM3U\n#EXT-X-VERSION:7\n" +
                     "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"audio.m3u8\"\n" +
                     "#EXT-X-STREAM-INF:BANDWIDTH=$bandwidth,AUDIO=\"audio\"\nvideo.m3u8\n"
             )
         }
+        return DownloadedMedia(file, replayRange)
     }
 
     private fun HlsMediaPlaylist.selected(entry: DownloadEntity): List<Int> {

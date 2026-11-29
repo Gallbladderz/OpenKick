@@ -24,14 +24,22 @@ import com.gallbladderz.openkick.core.data.local.DownloadDao
 import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.data.local.DownloadStatus
 import com.gallbladderz.openkick.core.data.repository.ClipRepository
+import com.gallbladderz.openkick.core.domain.chat.ChatReplaySource
 import com.gallbladderz.openkick.features.profile.StreamerProfileRepository
+import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
+/**
+ * Downloads the video only. The video is marked COMPLETED (progress 100) as
+ * soon as its own download finishes — it no longer waits at 99% for chat.
+ * Chat replay is a separate job ([ChatDownloadWorker], enqueued below):
+ * cancelling or failing it leaves the completed video untouched.
+ */
 @UnstableApi
 internal class DownloadWorker(
     context: Context,
@@ -53,13 +61,23 @@ internal class DownloadWorker(
             directory.deleteRecursively()
             if (!directory.mkdirs()) throw IOException()
             setForeground(notification(entry.title, 0))
-            val url = when (entry.mediaType) {
-                DownloadMediaType.CLIP -> clips.fetchClip(entry.sourceId).getOrThrow().videoUrl
-                DownloadMediaType.VOD -> videos.fetchVideoPlayback(entry.sourceId, entry.title).getOrThrow().videoUrl
+            val metadata = when (entry.mediaType) {
+                DownloadMediaType.CLIP -> clips.fetchClip(entry.sourceId).getOrThrow().let {
+                    DownloadMetadata(
+                        it.videoUrl, it.chatReplay, it.durationSec ?: parseDurationFormattedSeconds(it.durationFormatted)
+                    )
+                }
+                DownloadMediaType.VOD -> videos.fetchVideoPlayback(entry.sourceId, entry.title).getOrThrow().let {
+                    val duration = parseDurationFormattedSeconds(it.durationFormatted)
+                        ?: it.chatReplay?.let { source ->
+                            it.broadcastEndedAt?.let { end -> Duration.between(source.startedAt, end).seconds }
+                        }
+                    DownloadMetadata(it.videoUrl, it.chatReplay, duration)
+                }
             }
             ensureActive()
             var lastProgress = 0
-            val file = engine.download(url, entry, directory) { progress ->
+            val media = engine.download(metadata.videoUrl, entry, directory) { progress ->
                 if (progress == lastProgress) return@download
                 if (dao.updateActive(entryId, workId, DownloadStatus.DOWNLOADING, progress) == 0) {
                     throw CancellationException()
@@ -67,8 +85,22 @@ internal class DownloadWorker(
                 lastProgress = progress
                 setForeground(notification(entry.title, progress))
             }
+            val range = media.replayRange ?: offlineChatRangeMs(
+                entry.startSec, entry.endSec, entry.durationSec ?: metadata.durationSec
+            )?.let { ChatMediaRange(it.first, it.second) }
+            dao.updateChatSource(
+                entryId, workId, metadata.chatReplay?.channelId, metadata.chatReplay?.startedAt?.toString(),
+                range?.startMs, range?.endMs
+            )
             val size = directory.listFiles().orEmpty().sumOf { it.length() }
-            dao.complete(entryId, workId, file.absolutePath, size)
+            if (dao.complete(entryId, workId, media.file.absolutePath, size) != 0 &&
+                metadata.chatReplay != null && range != null
+            ) {
+                withContext(NonCancellable) {
+                    val completed = dao.get(entryId) ?: return@withContext
+                    scheduleChatDownload(WorkManager.getInstance(applicationContext), dao, completed)
+                }
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -85,6 +117,8 @@ internal class DownloadWorker(
         } finally {
             withContext(NonCancellable) {
                 val persisted = dao.get(entryId)
+                // Only a failed/cancelled video loses its directory. A
+                // completed video is never deleted because of chat.
                 if (persisted?.workId != workId || persisted.status != DownloadStatus.COMPLETED) {
                     directory.deleteRecursively()
                 }
@@ -123,3 +157,9 @@ internal class DownloadWorker(
         const val DOWNLOAD_ID = "downloadId"
     }
 }
+
+internal data class DownloadMetadata(
+    val videoUrl: String,
+    val chatReplay: ChatReplaySource?,
+    val durationSec: Long?
+)

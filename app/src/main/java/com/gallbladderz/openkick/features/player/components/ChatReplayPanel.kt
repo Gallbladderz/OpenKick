@@ -50,10 +50,12 @@ internal fun ChatReplayPanel(
     source: ChatReplaySource?,
     playback: RecordedPlayback,
     modifier: Modifier = Modifier,
-    channelSlug: String = ""
+    channelSlug: String = "",
+    broadcastOffsetMs: Long = 0L,
+    showTitle: Boolean = true
 ) {
     Column(modifier.fillMaxWidth()) {
-        Text(
+        if (showTitle) Text(
             stringResource(R.string.chat_replay),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
@@ -62,13 +64,15 @@ internal fun ChatReplayPanel(
         if (source == null) {
             ChatReplayNotice(R.string.chat_replay_unavailable)
         } else {
-            ChatReplayMessages(source, playback, channelSlug)
+            ChatReplayMessages(source, playback, channelSlug, broadcastOffsetMs)
         }
     }
 }
 
 @Composable
-private fun ChatReplayMessages(source: ChatReplaySource, playback: RecordedPlayback, channelSlug: String) {
+private fun ChatReplayMessages(
+    source: ChatReplaySource, playback: RecordedPlayback, channelSlug: String, broadcastOffsetMs: Long
+) {
     val api = koinInject<KickApiService>()
     val settingsRepository = koinInject<SettingsRepository>()
     val settings by settingsRepository.chatSettingsFlow.collectAsStateWithLifecycle(ChatSettings(sevenTvEmotes = false))
@@ -87,13 +91,13 @@ private fun ChatReplayMessages(source: ChatReplaySource, playback: RecordedPlayb
     val duration = playback.durationMs
     val position = playback.positionMs.coerceAtLeast(0)
     val window = if (duration > 0) minOf(position, duration - 1) / CHAT_REPLAY_WINDOW_MS else 0
-    val windows = remember(source) { mutableStateMapOf<Long, List<ReplayChatMessage>>() }
+    val windows = remember(source, broadcastOffsetMs) { mutableStateMapOf<Long, List<ReplayChatMessage>>() }
     var failedWindow by remember(source) { mutableStateOf<Long?>(null) }
     var retry by remember(source) { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     var follow by remember(source) { mutableStateOf(true) }
 
-    LaunchedEffect(source, window, duration, retry) {
+    LaunchedEffect(source, broadcastOffsetMs, window, duration, retry) {
         if (duration <= 0) return@LaunchedEffect
         failedWindow = null
         windows.keys.filter { it !in (window - 2)..(window + 2) }.forEach(windows::remove)
@@ -103,9 +107,10 @@ private fun ChatReplayMessages(source: ChatReplaySource, playback: RecordedPlayb
             try {
                 windows[index] = fetchChatReplayWindow(
                     source,
-                    start,
-                    minOf(start + CHAT_REPLAY_WINDOW_MS, duration)
+                    broadcastOffsetMs + start,
+                    broadcastOffsetMs + minOf(start + CHAT_REPLAY_WINDOW_MS, duration)
                 ) { timestamp -> api.getChatReplay(source.channelId, timestamp.toString()).data }
+                    .map { it.copy(offsetMs = it.offsetMs - broadcastOffsetMs) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
