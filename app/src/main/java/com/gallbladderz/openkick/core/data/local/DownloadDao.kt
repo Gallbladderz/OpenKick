@@ -60,18 +60,38 @@ abstract class DownloadDao {
     abstract suspend fun complete(id: String, workId: String, path: String, bytes: Long): Int
 
     @Query("""
-        UPDATE downloads SET channelId = :channelId, chatStartedAt = :startedAt, trimOffsetMs = :trimOffsetMs
-        WHERE id = :id
+        UPDATE downloads SET channelId = :channelId, chatStartedAt = :startedAt,
+            chatStartMs = :startMs, chatEndMs = :endMs, trimOffsetMs = 0
+        WHERE id = :id AND workId = :workId AND status = 'DOWNLOADING'
     """)
-    abstract suspend fun updateChatSource(id: String, channelId: Long?, startedAt: String?, trimOffsetMs: Long)
+    abstract suspend fun updateChatSource(
+        id: String, workId: String, channelId: Long?, startedAt: String?, startMs: Long?, endMs: Long?
+    )
 
     @Query("""
-        UPDATE downloads SET chatStatus = :status, chatProgress = :progress WHERE id = :id
+        UPDATE downloads SET chatStatus = 'QUEUED', chatProgress = :progress, chatWorkId = :newWorkId
+        WHERE id = :id AND status = 'COMPLETED' AND chatWorkId IS :previousWorkId
+          AND chatStatus = :previousStatus
     """)
-    abstract suspend fun updateChatStatus(id: String, status: String, progress: Int)
+    abstract suspend fun claimChatWork(
+        id: String, previousWorkId: String?, previousStatus: String, newWorkId: String, progress: Int
+    ): Int
 
-    @Query("UPDATE downloads SET chatWorkId = :workId WHERE id = :id")
-    abstract suspend fun updateChatWorkId(id: String, workId: String?)
+    @Query("""
+        UPDATE downloads SET chatStatus = :status, chatProgress = :progress
+        WHERE id = :id AND status = 'COMPLETED' AND chatWorkId = :workId
+          AND chatStatus IN ('QUEUED', 'DOWNLOADING')
+    """)
+    abstract suspend fun updateChatStatus(id: String, workId: String, status: String, progress: Int): Int
+
+    @Query("""
+        UPDATE downloads SET chatStatus = 'CANCELLED'
+        WHERE id = :id AND status = 'COMPLETED' AND chatStatus IN ('QUEUED', 'DOWNLOADING')
+    """)
+    abstract suspend fun cancelChat(id: String): Int
+
+    @Query("SELECT * FROM downloads WHERE status = 'COMPLETED' AND chatStatus IN ('QUEUED', 'DOWNLOADING')")
+    abstract suspend fun getActiveChats(): List<DownloadEntity>
 
     @Query("DELETE FROM downloads WHERE id = :id AND status NOT IN ('QUEUED', 'DOWNLOADING')")
     abstract suspend fun deleteInactive(id: String)

@@ -127,6 +127,16 @@
     <string name="chat_replay_empty">No hay mensajes en este momento</string>
     <string name="chat_replay_unavailable">La repetición del chat no está disponible para esta grabación</string>
     <string name="chat_replay_retry">Volver a cargar el chat</string>
+    <string name="chat_replay_saved">Repetición del chat · guardada sin conexión</string>
+    <string name="chat_replay_offline_not_downloaded">El chat no se guardó con esta descarga</string>
+    <string name="chat_downloading">Descargando el chat · %1$d%%</string>
+    <string name="chat_downloaded">Chat guardado sin conexión</string>
+    <string name="chat_download_partial">Chat guardado parcialmente</string>
+    <string name="chat_download_failed">Error al descargar el chat</string>
+    <string name="chat_download_queued">Chat en cola</string>
+    <string name="chat_retry">Reintentar la descarga del chat</string>
+    <string name="chat_download_cancel">Cancelar la descarga del chat</string>
+    <string name="chat_download_cancelled">Descarga del chat cancelada</string>
     <string name="chat_text_size_value">Tamaño del texto: %1$d%%</string>
     <string name="clip_views_duration">%1$s vistas • %2$s</string>
     <string name="clips_tab">Clips</string>

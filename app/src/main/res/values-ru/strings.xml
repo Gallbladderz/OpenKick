@@ -127,6 +127,16 @@
     <string name="chat_replay_empty">В этот момент сообщений нет</string>
     <string name="chat_replay_unavailable">Для этой записи повтор чата недоступен</string>
     <string name="chat_replay_retry">Повторить загрузку чата</string>
+    <string name="chat_replay_saved">Повтор чата · доступен офлайн</string>
+    <string name="chat_replay_offline_not_downloaded">Чат не сохранён с этой записью</string>
+    <string name="chat_downloading">Загрузка чата · %1$d%%</string>
+    <string name="chat_downloaded">Чат сохранён офлайн</string>
+    <string name="chat_download_partial">Чат сохранён частично</string>
+    <string name="chat_download_failed">Не удалось скачать чат</string>
+    <string name="chat_download_queued">Чат в очереди</string>
+    <string name="chat_retry">Повторить загрузку чата</string>
+    <string name="chat_download_cancel">Отменить загрузку чата</string>
+    <string name="chat_download_cancelled">Загрузка чата отменена</string>
     <string name="chat_text_size_value">Размер текста: %1$d%%</string>
     <string name="clip_views_duration">%1$s просмотров • %2$s</string>
     <string name="clips_tab">Клипы</string>

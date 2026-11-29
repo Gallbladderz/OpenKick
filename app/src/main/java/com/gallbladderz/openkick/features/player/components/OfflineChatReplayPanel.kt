@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,20 +41,21 @@ import com.gallbladderz.openkick.core.datastore.ChatSettings
 import com.gallbladderz.openkick.core.datastore.SettingsRepository
 import com.gallbladderz.openkick.core.domain.chat.ChatReplaySource
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.features.downloads.chatIntervalNeedsOnlineFallback
+import com.gallbladderz.openkick.features.downloads.StoredChatManifest
+import com.gallbladderz.openkick.features.downloads.chatIntervalOffsetMs
+import com.gallbladderz.openkick.features.downloads.chatPlaybackStartMs
 import com.gallbladderz.openkick.features.downloads.chatReplaySource
-import com.gallbladderz.openkick.features.downloads.downloadChatReplay
-import com.gallbladderz.openkick.features.downloads.listOfflineChatChunkFiles
-import com.gallbladderz.openkick.features.downloads.loadOfflineChatChunksForPosition
-import com.gallbladderz.openkick.features.downloads.loadOfflineChatManifest
+import com.gallbladderz.openkick.features.downloads.fileForChatInterval
+import com.gallbladderz.openkick.features.downloads.observePlaybackChatManifest
+import com.gallbladderz.openkick.features.downloads.onlineChatWindow
+import com.gallbladderz.openkick.core.data.local.ChatDownloadStatus
 import com.gallbladderz.openkick.features.downloads.loadOfflineChatReplay
 import com.gallbladderz.openkick.features.downloads.mergeChatWithOnlineFallback
-import com.gallbladderz.openkick.features.downloads.offlineChatChunkIndex
-import com.gallbladderz.openkick.features.downloads.offlineChatChunksNeeded
 import com.gallbladderz.openkick.features.downloads.offlineChatFileForVideo
-import com.gallbladderz.openkick.features.downloads.offlineChatManifestFile
 import com.gallbladderz.openkick.features.downloads.visibleOfflineChatMessages
+import com.gallbladderz.openkick.features.player.CHAT_REPLAY_WINDOW_MS
 import com.gallbladderz.openkick.features.player.ReplayChatMessage
+import com.gallbladderz.openkick.features.player.fetchChatReplayWindow
 import com.gallbladderz.openkick.features.profile.StreamerProfileRepository
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -61,26 +64,11 @@ import org.koin.compose.koinInject
 private sealed interface OfflineChatState {
     data object Loading : OfflineChatState
     data class Saved(val messages: List<ReplayChatMessage>) : OfflineChatState
-    data class Chunked(val directory: File, val source: ChatReplaySource?) : OfflineChatState
     data class Online(val source: ChatReplaySource, val channelSlug: String) : OfflineChatState
     data object NotDownloaded : OfflineChatState
     data object Unavailable : OfflineChatState
 }
 
-/**
- * Chat replay for a downloaded VOD/clip, shown under the offline player.
- *
- * Priority:
- * 1. Per-hour chunk files (`chat-XXXX.json`) saved next to the video — works
- *    fully offline; only the hours around the playback position are loaded.
- *    Hours the manifest marks as failed/truncated fall back to the online
- *    replay for that hour when a connection is available.
- * 2. Legacy single `chat.json` (first version of this feature).
- * 3. Online fallback: the chat source stored on the download, or resolved
- *    once via fetchVideoPlayback/fetchClip. This is what makes downloads
- *    made before this feature show chat again without re-downloading.
- * 4. A clear notice when neither is available.
- */
 @Composable
 internal fun OfflineChatReplayPanel(
     entry: DownloadEntity,
@@ -92,18 +80,20 @@ internal fun OfflineChatReplayPanel(
     var state by remember(entry.id, entry.filePath) {
         mutableStateOf<OfflineChatState>(OfflineChatState.Loading)
     }
-    LaunchedEffect(entry.id, entry.filePath) {
+    val directory = remember(entry.filePath) { entry.filePath?.let(::File)?.parentFile }
+    val active = entry.chatStatus == ChatDownloadStatus.QUEUED.name ||
+        entry.chatStatus == ChatDownloadStatus.DOWNLOADING.name
+    val manifest by produceState<StoredChatManifest?>(null, directory, active, entry.chatWorkId) {
+        if (directory != null) observePlaybackChatManifest(directory, active).collect { value = it }
+        else value = null
+    }
+    LaunchedEffect(entry.id, entry.filePath, entry.channelId, entry.chatStartedAt) {
         state = OfflineChatState.Loading
         val videoFile = entry.filePath?.let(::File)
-        val directory = videoFile?.parentFile
         val file = videoFile?.let(::offlineChatFileForVideo)
         val saved = file?.let { loadOfflineChatReplay(it) }
         if (saved != null) {
             state = OfflineChatState.Saved(saved)
-            return@LaunchedEffect
-        }
-        if (directory != null && listOfflineChatChunkFiles(directory).isNotEmpty()) {
-            state = OfflineChatState.Chunked(directory, entry.chatReplaySource())
             return@LaunchedEffect
         }
         val stored = entry.chatReplaySource()
@@ -126,6 +116,8 @@ internal fun OfflineChatReplayPanel(
                         ?: OfflineChatState.Unavailable
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             OfflineChatState.NotDownloaded
         }
@@ -134,14 +126,19 @@ internal fun OfflineChatReplayPanel(
     Column(modifier.fillMaxWidth()) {
         Text(
             stringResource(
-                if (state is OfflineChatState.Saved || state is OfflineChatState.Chunked) R.string.chat_replay_saved
+                if (state is OfflineChatState.Saved || manifest?.intervals?.isNotEmpty() == true) R.string.chat_replay_saved
                 else R.string.chat_replay
             ),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
-        when (val current = state) {
+        val checkpoint = manifest
+        if (directory != null && checkpoint != null) {
+            OfflineChunkedChatMessages(
+                directory, checkpoint, entry.chatReplaySource(), entry.chatPlaybackStartMs(), playback
+            )
+        } else when (val current = state) {
             OfflineChatState.Loading -> Box(
                 Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center
@@ -149,9 +146,9 @@ internal fun OfflineChatReplayPanel(
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             }
             is OfflineChatState.Saved -> OfflineChatMessages(current.messages, playback)
-            is OfflineChatState.Chunked -> OfflineChunkedChatMessages(current.directory, current.source, playback)
             is OfflineChatState.Online -> ChatReplayPanel(
-                current.source, playback, Modifier, channelSlug = current.channelSlug
+                current.source, playback, channelSlug = current.channelSlug,
+                broadcastOffsetMs = entry.chatPlaybackStartMs(), showTitle = false
             )
             OfflineChatState.NotDownloaded ->
                 OfflineChatNotice(R.string.chat_replay_offline_not_downloaded)
@@ -161,59 +158,56 @@ internal fun OfflineChatReplayPanel(
     }
 }
 
-/**
- * Chunked offline chat: only the hour containing [playback] position plus
- * its neighbours are kept in memory. When the manifest says that hour is
- * incomplete, the same hour is also fetched online (if possible) and merged
- * in, so a failed chunk does not leave the viewer with no chat at all.
- */
 @Composable
 private fun OfflineChunkedChatMessages(
     directory: File,
+    manifest: StoredChatManifest,
     source: ChatReplaySource?,
+    playbackStartMs: Long,
     playback: RecordedPlayback
 ) {
     val api = koinInject<KickApiService>()
-    val chunks = remember(directory) {
-        androidx.compose.runtime.mutableStateMapOf<Int, List<ReplayChatMessage>>()
+    val duration = playback.durationMs
+    val window = playback.positionMs.coerceIn(0, (duration - 1).coerceAtLeast(0)) / CHAT_REPLAY_WINDOW_MS
+    val online = remember(directory, source, playbackStartMs) {
+        mutableStateMapOf<Long, List<ReplayChatMessage>>()
     }
-    val currentChunk = offlineChatChunkIndex(playback.positionMs)
-    LaunchedEffect(directory, currentChunk) {
-        val needed = offlineChatChunksNeeded(playback.positionMs)
-        val loaded = loadOfflineChatChunksForPosition(directory, playback.positionMs)
-        chunks.keys.filter { it !in needed }.forEach(chunks::remove)
-        chunks.putAll(loaded)
-        // Online fallback for incomplete hours, best-effort and silent offline.
-        val manifest = loadOfflineChatManifest(offlineChatManifestFile(directory))
-        val fallbackSource = source
-        if (fallbackSource != null && manifest != null) {
-            for (index in needed) {
-                if (!chatIntervalNeedsOnlineFallback(manifest, index * 3_600_000L)) continue
-                val startMs = manifest.rangeStartMs + index * 3_600_000L
-                val endMs = minOf(startMs + 3_600_000L, manifest.rangeEndMs)
-                if (endMs <= startMs) continue
-                try {
-                    val online = downloadChatReplay(fallbackSource, startMs, endMs) { timestamp ->
-                        api.getChatReplay(fallbackSource.channelId, timestamp.toString()).data
-                    }.map { it.copy(offsetMs = it.offsetMs + index * 3_600_000L + manifest.trimOffsetMs) }
-                    val merged = mergeChatWithOnlineFallback(chunks[index].orEmpty(), online)
-                    if (merged.isNotEmpty()) chunks[index] = merged
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Offline or rate-limited: keep the saved messages as-is.
-                }
+    var saved by remember(directory) { mutableStateOf(emptyList<ReplayChatMessage>()) }
+    LaunchedEffect(directory, manifest, window, duration, source, playbackStartMs) {
+        if (duration <= 0) return@LaunchedEffect
+        val windows = (window - 2).coerceAtLeast(0)..window + 1
+        online.keys.filter { it !in windows }.forEach(online::remove)
+        val rangeStart = windows.first * CHAT_REPLAY_WINDOW_MS
+        val rangeEnd = minOf((windows.last + 1) * CHAT_REPLAY_WINDOW_MS, duration)
+        val offset = manifest.chatIntervalOffsetMs()
+        val missingFiles = mutableSetOf<Int>()
+        saved = buildList {
+            for (interval in manifest.intervals) {
+                if (interval.messageCount == 0 ||
+                    interval.startMs + offset >= rangeEnd || interval.endMs + offset <= rangeStart
+                ) continue
+                val messages = loadOfflineChatReplay(manifest.fileForChatInterval(directory, interval.index))
+                if (messages == null) missingFiles += interval.index else addAll(messages)
+            }
+        }
+        if (source == null) return@LaunchedEffect
+        for (index in listOf(window, window - 1, window - 2, window + 1)) {
+            if (index in online) continue
+            val range = onlineChatWindow(index, duration, playbackStartMs, manifest, missingFiles) ?: continue
+            try {
+                online[index] = fetchChatReplayWindow(source, range.startMs, range.endMs) { timestamp ->
+                    api.getChatReplay(source.channelId, timestamp.toString()).data
+                }.map { it.copy(offsetMs = it.offsetMs - playbackStartMs) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                break
             }
         }
     }
-    val messages = chunks.values.flatten().sortedBy { it.offsetMs }
-    if (chunks.isEmpty()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-        }
-    } else {
-        OfflineChatMessages(messages, playback)
-    }
+    val onlineMessages = (window - 2..window).flatMap { online[it].orEmpty() }
+    val messages = remember(saved, onlineMessages) { mergeChatWithOnlineFallback(saved, onlineMessages) }
+    OfflineChatMessages(messages, playback)
 }
 
 @Composable
@@ -225,7 +219,7 @@ private fun OfflineChatMessages(messages: List<ReplayChatMessage>, playback: Rec
         visibleOfflineChatMessages(messages, playback.positionMs).asReversed()
     }
     val listState = rememberLazyListState()
-    var follow by remember(messages) { mutableStateOf(true) }
+    var follow by remember { mutableStateOf(true) }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to listState.firstVisibleItemIndex }
             .collect { (scrolling, index) ->

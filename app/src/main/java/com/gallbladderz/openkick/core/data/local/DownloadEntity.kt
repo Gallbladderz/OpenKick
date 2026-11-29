@@ -37,7 +37,9 @@ data class DownloadEntity(
     val chatProgress: Int = 0,
     val chatWorkId: String? = null,
     /** How much earlier (ms) the first saved HLS segment starts than the requested trim start. */
-    val trimOffsetMs: Long = 0L
+    val trimOffsetMs: Long = 0L,
+    val chatStartMs: Long? = null,
+    val chatEndMs: Long? = null
 )
 
 enum class ChatDownloadStatus { NONE, QUEUED, DOWNLOADING, COMPLETED, PARTIAL, FAILED, CANCELLED }

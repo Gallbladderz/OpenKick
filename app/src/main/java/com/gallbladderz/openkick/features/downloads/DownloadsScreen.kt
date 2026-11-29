@@ -100,7 +100,7 @@ internal fun DownloadsScreen(onBack: () -> Unit, onPlay: (String) -> Unit) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf<String?>(null) }
     val visible = downloads.filter { filter == null || it.mediaType == filter }
-    val hasActive = downloads.any { it.status.isActive() }
+    val hasActive = downloads.any { it.status.isActive() || it.isChatDownloading() }
     LaunchedEffect(hasActive) {
         do {
             repository.reconcile()
@@ -249,7 +249,7 @@ private fun DownloadRow(
                     ChatDownloadStatus.COMPLETED.name -> stringResource(R.string.chat_downloaded)
                     ChatDownloadStatus.PARTIAL.name -> stringResource(R.string.chat_download_partial)
                     ChatDownloadStatus.FAILED.name -> stringResource(R.string.chat_download_failed)
-                    ChatDownloadStatus.CANCELLED.name -> stringResource(R.string.chat_download_failed)
+                    ChatDownloadStatus.CANCELLED.name -> stringResource(R.string.chat_download_cancelled)
                     ChatDownloadStatus.QUEUED.name -> stringResource(R.string.chat_download_queued)
                     else -> null
                 }
@@ -274,6 +274,12 @@ private fun DownloadRow(
                             text = { Text(stringResource(entry.shareLabel())) },
                             onClick = { menuOpen = false; onShare() }
                         )
+                        if (entry.isChatDownloading()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_download_cancel)) },
+                                onClick = { menuOpen = false; onCancel() }
+                            )
+                        }
                         if (entry.chatStatus in listOf(
                                 ChatDownloadStatus.FAILED.name, ChatDownloadStatus.PARTIAL.name,
                                 ChatDownloadStatus.CANCELLED.name
@@ -446,3 +452,6 @@ private fun DownloadEntity.timeLabel(): String? =
     else durationSec?.takeIf { it > 0 }?.let { formatTime(it * 1000) }
 
 private fun DownloadStatus.isActive() = this == DownloadStatus.QUEUED || this == DownloadStatus.DOWNLOADING
+
+private fun DownloadEntity.isChatDownloading() =
+    chatStatus == ChatDownloadStatus.QUEUED.name || chatStatus == ChatDownloadStatus.DOWNLOADING.name

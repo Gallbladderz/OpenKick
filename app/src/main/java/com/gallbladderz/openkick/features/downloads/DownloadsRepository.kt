@@ -96,13 +96,9 @@ internal class DownloadsRepository(private val context: Context, private val dao
                     ChatDownloadStatus.CANCELLED.name, ChatDownloadStatus.NONE.name
                 )
             ) return@withLock
-            val request = OneTimeWorkRequestBuilder<ChatDownloadWorker>()
-                .setInputData(workDataOf(ChatDownloadWorker.DOWNLOAD_ID to id))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            dao.updateChatStatus(id, ChatDownloadStatus.QUEUED.name, 0)
-            dao.updateChatWorkId(id, request.id.toString())
-            workManager.enqueue(request)
+            if (entry.chatReplaySource() != null && entry.chatMediaRange() != null) {
+                scheduleChatDownload(workManager, dao, entry)
+            }
         }
     }
 
@@ -111,12 +107,8 @@ internal class DownloadsRepository(private val context: Context, private val dao
             val entry = dao.get(id) ?: return@withLock
             if (dao.updateActive(id, entry.workId, DownloadStatus.CANCELLED, entry.progress) != 0) {
                 workManager.cancelWorkById(UUID.fromString(entry.workId)).result.get()
-            } else if (entry.status == DownloadStatus.COMPLETED) {
-                // Video is already complete: cancelling only stops its chat job.
-                entry.chatWorkId?.let {
-                    runCatching { workManager.cancelWorkById(UUID.fromString(it)).result.get() }
-                    dao.updateChatStatus(id, ChatDownloadStatus.CANCELLED.name, entry.chatProgress)
-                }
+            } else {
+                cancelChatWork(id)
             }
         }
     }
@@ -134,6 +126,14 @@ internal class DownloadsRepository(private val context: Context, private val dao
                     downloadDirectory(context, entry).deleteRecursively()
                 }
             }
+            chatWorkScheduling.withLock {
+                for (entry in dao.getActiveChats()) {
+                    val workId = entry.chatWorkId ?: continue
+                    val work = workManager.getWorkInfoById(UUID.fromString(workId)).get()
+                    val status = chatStatusAfterWorkerExit(work?.state, entry.chatProgress) ?: continue
+                    dao.updateChatStatus(entry.id, workId, status.name, entry.chatProgress)
+                }
+            }
         }
     }
 
@@ -141,10 +141,19 @@ internal class DownloadsRepository(private val context: Context, private val dao
         changes.withLock {
             val entry = dao.get(id) ?: return@withLock
             if (entry.status == DownloadStatus.QUEUED || entry.status == DownloadStatus.DOWNLOADING) return@withLock
+            cancelChatWork(id)
             val directory = downloadDirectory(context, entry).parentFile ?: return@withLock
             if (directory.exists() && !directory.deleteRecursively()) throw IOException()
             File(context.cacheDir, "download-shares/$id.zip").delete()
             dao.deleteInactive(id)
+        }
+    }
+
+    private suspend fun cancelChatWork(id: String) = chatWorkScheduling.withLock {
+        val workId = dao.get(id)?.chatWorkId
+        if (dao.cancelChat(id) != 0) {
+            workManager.cancelUniqueWork(chatWorkName(id)).result.get()
+            workId?.let { workManager.cancelWorkById(UUID.fromString(it)).result.get() }
         }
     }
 

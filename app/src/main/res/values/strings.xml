@@ -135,6 +135,8 @@
     <string name="chat_download_failed">Chat download failed</string>
     <string name="chat_download_queued">Chat queued</string>
     <string name="chat_retry">Retry chat download</string>
+    <string name="chat_download_cancel">Cancel chat download</string>
+    <string name="chat_download_cancelled">Chat download cancelled</string>
     <string name="chat_text_size_value">Text size: %1$d%%</string>
     <string name="clip_views_duration">%1$s views • %2$s</string>
     <string name="clips_tab">Clips</string>

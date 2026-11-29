@@ -14,27 +14,20 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.gallbladderz.openkick.MainActivity
 import com.gallbladderz.openkick.R
-import com.gallbladderz.openkick.core.data.local.ChatDownloadStatus
 import com.gallbladderz.openkick.core.data.local.DownloadDao
-import com.gallbladderz.openkick.core.data.local.DownloadEntity
 import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.data.local.DownloadStatus
 import com.gallbladderz.openkick.core.data.repository.ClipRepository
 import com.gallbladderz.openkick.core.domain.chat.ChatReplaySource
 import com.gallbladderz.openkick.features.profile.StreamerProfileRepository
-import java.io.File
 import java.io.IOException
-import java.time.Instant
+import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -70,21 +63,21 @@ internal class DownloadWorker(
             setForeground(notification(entry.title, 0))
             val metadata = when (entry.mediaType) {
                 DownloadMediaType.CLIP -> clips.fetchClip(entry.sourceId).getOrThrow().let {
-                    DownloadMetadata(it.videoUrl, it.chatReplay, null, it.durationFormatted)
+                    DownloadMetadata(
+                        it.videoUrl, it.chatReplay, it.durationSec ?: parseDurationFormattedSeconds(it.durationFormatted)
+                    )
                 }
                 DownloadMediaType.VOD -> videos.fetchVideoPlayback(entry.sourceId, entry.title).getOrThrow().let {
-                    DownloadMetadata(it.videoUrl, it.chatReplay, it.broadcastEndedAt, it.durationFormatted)
+                    val duration = parseDurationFormattedSeconds(it.durationFormatted)
+                        ?: it.chatReplay?.let { source ->
+                            it.broadcastEndedAt?.let { end -> Duration.between(source.startedAt, end).seconds }
+                        }
+                    DownloadMetadata(it.videoUrl, it.chatReplay, duration)
                 }
             }
-            // Persist the chat source before the video completes, so the
-            // separate chat job can run (or be retried) even after a restart.
-            val trimOffsetMs = computeTrimOffsetMs(metadata.videoUrl, entry)
-            metadata.chatReplay?.let { source ->
-                dao.updateChatSource(entryId, source.channelId, source.startedAt.toString(), trimOffsetMs)
-            } ?: dao.updateChatSource(entryId, null, null, trimOffsetMs)
             ensureActive()
             var lastProgress = 0
-            val file = engine.download(metadata.videoUrl, entry, directory) { progress ->
+            val media = engine.download(metadata.videoUrl, entry, directory) { progress ->
                 if (progress == lastProgress) return@download
                 if (dao.updateActive(entryId, workId, DownloadStatus.DOWNLOADING, progress) == 0) {
                     throw CancellationException()
@@ -92,14 +85,22 @@ internal class DownloadWorker(
                 lastProgress = progress
                 setForeground(notification(entry.title, progress))
             }
-            // Video first: complete it now, then hand chat over to its own job.
-            // Enqueueing chat must never fail the already-completed video.
+            val range = media.replayRange ?: offlineChatRangeMs(
+                entry.startSec, entry.endSec, entry.durationSec ?: metadata.durationSec
+            )?.let { ChatMediaRange(it.first, it.second) }
+            dao.updateChatSource(
+                entryId, workId, metadata.chatReplay?.channelId, metadata.chatReplay?.startedAt?.toString(),
+                range?.startMs, range?.endMs
+            )
             val size = directory.listFiles().orEmpty().sumOf { it.length() }
-            dao.complete(entryId, workId, file.absolutePath, size)
-            runCatching { enqueueChatDownload(entryId, metadata) }
-                .onFailure {
-                    dao.updateChatStatus(entryId, ChatDownloadStatus.FAILED.name, 0)
+            if (dao.complete(entryId, workId, media.file.absolutePath, size) != 0 &&
+                metadata.chatReplay != null && range != null
+            ) {
+                withContext(NonCancellable) {
+                    val completed = dao.get(entryId) ?: return@withContext
+                    scheduleChatDownload(WorkManager.getInstance(applicationContext), dao, completed)
                 }
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -123,36 +124,6 @@ internal class DownloadWorker(
                 }
             }
         }
-    }
-
-    /**
-     * How much earlier the first saved HLS segment starts than the requested
-     * trim start, in ms. 0 for full downloads and non-HLS videos.
-     */
-    private suspend fun computeTrimOffsetMs(videoUrl: String, entry: DownloadEntity): Long {
-        val startSec = entry.startSec ?: return 0L
-        val actualStartSec = try {
-            engine.firstSegmentStartSec(videoUrl, entry)
-        } catch (_: Exception) {
-            null
-        } ?: return 0L
-        return ((startSec - actualStartSec) * 1000L).coerceAtLeast(0L)
-    }
-
-    private suspend fun enqueueChatDownload(entryId: String, metadata: DownloadMetadata) {
-        val source = metadata.chatReplay ?: return
-        val range = offlineChatRangeMs(
-            dao.get(entryId)?.startSec, dao.get(entryId)?.endSec,
-            dao.get(entryId)?.durationSec, metadata.durationFormatted
-        ) ?: return
-        if (range.second <= range.first) return
-        val request = OneTimeWorkRequestBuilder<ChatDownloadWorker>()
-            .setInputData(workDataOf(ChatDownloadWorker.DOWNLOAD_ID to entryId))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        dao.updateChatStatus(entryId, ChatDownloadStatus.QUEUED.name, 0)
-        dao.updateChatWorkId(entryId, request.id.toString())
-        WorkManager.getInstance(applicationContext).enqueue(request)
     }
 
     private fun notification(title: String, progress: Int): ForegroundInfo {
@@ -190,7 +161,5 @@ internal class DownloadWorker(
 internal data class DownloadMetadata(
     val videoUrl: String,
     val chatReplay: ChatReplaySource?,
-    val broadcastEndedAt: Instant?,
-    /** Duration formatted as "MM:SS"/"H:MM:SS"; only a last-resort chat-range fallback. */
-    val durationFormatted: String?
+    val durationSec: Long?
 )
