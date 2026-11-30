@@ -14,6 +14,7 @@ import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.model.StreamUiModel
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import com.gallbladderz.openkick.features.following.FollowingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,7 @@ class CategoryDetailsViewModel(
 
     private val _uiState = MutableStateFlow<CategoryDetailsUiState>(CategoryDetailsUiState.Loading)
     val uiState = _uiState.asStateFlow()
-    val followErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val followErrors = MutableSharedFlow<UiText>(extraBufferCapacity = 1)
 
     private var currentCategoryId: Int? = null
     private var streamsCursor: String? = null
@@ -81,7 +82,7 @@ class CategoryDetailsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                followErrors.tryEmit(e.message ?: "Could not update category")
+                followErrors.tryEmit(UiText.StringResource(R.string.update_category_error))
             }
         }
     }
@@ -93,7 +94,7 @@ class CategoryDetailsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                followErrors.tryEmit(e.message ?: "Could not load followed categories")
+                followErrors.tryEmit(UiText.StringResource(R.string.load_followed_categories_error))
             }
         }
     }
@@ -130,11 +131,7 @@ class CategoryDetailsViewModel(
                 if (details == null) {
                     _uiState.update {
                         CategoryDetailsUiState.Error(
-                            detailsResult.exceptionOrNull()?.message?.let { message ->
-                                UiText.DynamicString(
-                                    message
-                                )
-                            }
+                            detailsResult.exceptionOrNull()?.toUiError()
                                 ?: UiText.StringResource(R.string.unknown_error)
                         )
                     }
@@ -174,12 +171,7 @@ class CategoryDetailsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
-                    CategoryDetailsUiState.Error(
-                        UiText.StringResource(
-                            R.string.network_error_msg,
-                            e.message ?: ""
-                        )
-                    )
+                    CategoryDetailsUiState.Error(e.toUiError())
                 }
             }
         }

@@ -7,20 +7,20 @@
 
 package com.gallbladderz.openkick.core.network.api
 
-import com.gallbladderz.openkick.core.network.dto.categories.CategoriesResponse
-import com.gallbladderz.openkick.core.network.dto.categories.CategoryDetailsResponse
-import com.gallbladderz.openkick.core.network.dto.home.HomeLivestreamsResponse
-import com.gallbladderz.openkick.core.network.dto.home.SingleClipResponse
-import com.gallbladderz.openkick.core.network.dto.home.TopClipsResponse
+import com.gallbladderz.openkick.core.network.dto.CategoriesResponse
+import com.gallbladderz.openkick.core.network.dto.CategoryDetailsResponse
+import com.gallbladderz.openkick.core.network.dto.HomeLivestreamsResponse
+import com.gallbladderz.openkick.core.network.dto.SingleClipResponse
+import com.gallbladderz.openkick.core.network.dto.TopClipsResponse
 import com.gallbladderz.openkick.core.network.dto.player.ChannelLinkDto
 import com.gallbladderz.openkick.core.network.dto.player.ChannelStreamInfoResponse
 import com.gallbladderz.openkick.core.network.dto.player.ChatroomDto
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelInfoV2Response
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1Response
-import com.gallbladderz.openkick.core.network.dto.profile.VideoItemDto
-import com.gallbladderz.openkick.core.network.dto.profile.VideoPlaybackResponse
-import com.gallbladderz.openkick.core.network.dto.profile.WebVideoPlaybackResponse
-import com.gallbladderz.openkick.core.network.dto.search.SearchResponse
+import com.gallbladderz.openkick.core.network.dto.ChannelInfoV2Response
+import com.gallbladderz.openkick.core.network.dto.ChannelV1Response
+import com.gallbladderz.openkick.core.network.dto.VideoItemDto
+import com.gallbladderz.openkick.core.network.dto.VideoPlaybackResponse
+import com.gallbladderz.openkick.core.network.dto.WebVideoPlaybackResponse
+import com.gallbladderz.openkick.core.network.dto.SearchResponse
 import com.gallbladderz.openkick.core.network.chat.ChatHistoryResponseDto
 import com.gallbladderz.openkick.core.network.chat.ChatReplayResponseDto
 import retrofit2.http.GET

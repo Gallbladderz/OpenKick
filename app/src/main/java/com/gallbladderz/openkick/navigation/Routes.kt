@@ -25,6 +25,9 @@ object NotificationSettingsRoute
 object ContentSettingsRoute
 
 @Serializable
+object ThemeSettingsRoute
+
+@Serializable
 object AllFollowsRoute
 
 @Serializable
@@ -34,9 +37,17 @@ object AboutAppRoute
 object DownloadsRoute
 
 @Serializable
+object RewardsRoute
+
+@Serializable
+object DropsRoute
+
+@Serializable
 object LicensesRoute
 
 sealed interface KickLinkDestination
+
+internal data class LiveStreamDestination(val slug: String) : KickLinkDestination
 
 @Serializable
 data class CategoryDetailsRoute(val slug: String) : KickLinkDestination

@@ -86,7 +86,6 @@ internal class DownloadsRepository(private val context: Context, private val dao
         }
     }
 
-    /** Re-enqueue only the chat download for a completed video (manual retry). */
     suspend fun retryChat(id: String) = withContext(NonCancellable + Dispatchers.IO) {
         changes.withLock {
             val entry = dao.get(id) ?: return@withLock
@@ -179,9 +178,6 @@ internal class DownloadsRepository(private val context: Context, private val dao
                 zip.setLevel(Deflater.NO_COMPRESSION)
                 for (asset in file.parentFile?.listFiles().orEmpty().sortedBy { it.name }) {
                     currentCoroutineContext().ensureActive()
-                    // Chat history is private to this device: never include
-                    // chat.json, chat-XXXX.json or chat-manifest.json in a
-                    // shared ZIP, even though they sit in the same directory.
                     if (isOfflineChatFile(asset.name)) continue
                     zip.putNextEntry(ZipEntry(asset.name))
                     asset.inputStream().buffered().use { input ->

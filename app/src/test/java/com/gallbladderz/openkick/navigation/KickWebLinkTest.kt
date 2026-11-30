@@ -12,6 +12,16 @@ import org.junit.Test
 
 class KickWebLinkTest {
     @Test
+    fun notificationLinksOpenTheLivePlayerAndKeepWebChannelLinksOnProfiles() {
+        assertEquals(LiveStreamDestination("channel_one"), parseLiveNotificationLink("openkick://live/channel_one")?.destination)
+        assertEquals(LiveStreamDestination("channel-two"), parseLiveNotificationLink("openkick://live/channel-two")?.destination)
+        assertEquals(StreamerProfileRoute("channel_one"), parseKickWebLink("https://kick.com/channel_one")?.destination)
+        assertNull(parseLiveNotificationLink("openkick://live/channel_one/extra"))
+        assertNull(parseLiveNotificationLink("openkick://live/channel%2Fone"))
+        assertNull(parseLiveNotificationLink("openkick://other/channel_one"))
+    }
+
+    @Test
     fun routesLinksToExistingScreens() {
         assertEquals(
             ClipPlayerRoute("clip_01M7QBJDMN1VY7V8T20BK39CAC"),

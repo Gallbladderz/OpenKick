@@ -11,6 +11,7 @@ package com.gallbladderz.openkick.features.player
 import android.content.Context
 import android.util.Log
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.auth.AppMode
 import com.gallbladderz.openkick.core.auth.SessionManager
 import com.gallbladderz.openkick.core.data.mapper.toDomainModel
 import com.gallbladderz.openkick.core.domain.chat.ChatEmoteParser
@@ -30,14 +31,14 @@ import com.gallbladderz.openkick.core.network.chat.CentrifugoErrorDto
 import com.gallbladderz.openkick.core.network.chat.CentrifugoErrors
 import com.gallbladderz.openkick.core.network.chat.CentrifugoFrameDto
 import com.gallbladderz.openkick.core.network.chat.CentrifugoFrameParser
-import com.gallbladderz.openkick.core.network.chat.ChatEmotePayload
 import com.gallbladderz.openkick.core.network.chat.ChatMessageDataDto
+import com.gallbladderz.openkick.core.network.chat.KickEmoteCatalog
 import com.gallbladderz.openkick.core.network.chat.PinnedChatMessageDto
 import com.gallbladderz.openkick.core.network.chat.SendChatMessageRequest
 import com.gallbladderz.openkick.core.network.chat.SendChatMetadata
 import com.gallbladderz.openkick.core.network.chat.SendChatOriginalMessage
 import com.gallbladderz.openkick.core.network.chat.SendChatOriginalSender
-import com.gallbladderz.openkick.core.network.dto.realtime.RealtimeConnectionRequest
+import com.gallbladderz.openkick.core.network.dto.RealtimeConnectionRequest
 import com.gallbladderz.openkick.core.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,12 +74,12 @@ sealed interface ChatSendState {
     data class Error(val message: UiText) : ChatSendState
 }
 
-class ChatRepository(
+class ChatRepository internal constructor(
     private val context: Context,
     okHttpClient: OkHttpClient,
     private val realtimeApi: RealtimeApi,
     private val chatSendApi: ChatSendApi,
-    private val chatEmotesApi: ChatEmotesApi,
+    chatEmotesApi: ChatEmotesApi,
     private val kickApi: KickApiService,
     private val sessionManager: SessionManager,
     private val coroutineScope: CoroutineScope
@@ -102,6 +103,7 @@ class ChatRepository(
 
     private val _chatEmoteSets = MutableStateFlow<List<ChatEmoteSet>>(emptyList())
     val chatEmoteSets = _chatEmoteSets.asStateFlow()
+    private val emoteCatalog = KickEmoteCatalog(chatEmotesApi)
 
     private val internalDeque = java.util.ArrayDeque<ChatMessage>()
     private val lock = Any()
@@ -110,6 +112,7 @@ class ChatRepository(
     private var webSocket: WebSocket? = null
     private var reconnectJob: Job? = null
     private var connectionJob: Job? = null
+    private val emoteLock = Any()
     private var emoteLoadJob: Job? = null
 
     @Volatile
@@ -262,14 +265,12 @@ class ChatRepository(
 
                 val message = if (e is HttpException) {
                     parseChatError(e.response()?.errorBody()?.use { it.string() })
-                        ?: "HTTP ${e.code()}"
+                        ?.let { UiText.DynamicString(it) }
+                        ?: UiText.StringResource(R.string.http_error, e.code())
                 } else {
-                    e.message
+                    UiText.StringResource(R.string.chat_send_failed)
                 }
-                _chatSendState.value = ChatSendState.Error(
-                    message?.let { UiText.DynamicString(it) }
-                        ?: UiText.StringResource(R.string.chat_send_failed)
-                )
+                _chatSendState.value = ChatSendState.Error(message)
             }
         }
     }
@@ -288,51 +289,38 @@ class ChatRepository(
         validationErrors ?: (body?.get("message") as? JsonPrimitive)?.content
     }.getOrNull()
 
-    fun loadEmotes(channelSlug: String) {
-        emoteLoadJob?.cancel()
-        if (sessionManager.tokens() == null || channelSlug.isBlank()) {
-            _chatEmoteSets.value = emptyList()
-            return
+    fun loadEmotes(channelSlug: String): Unit = synchronized(emoteLock) {
+        clearEmotes()
+        val requestedChannel = channelSlug.trim().lowercase()
+        if (requestedChannel.isEmpty()) return
+        val generation = synchronized(sessionManager) {
+            if (sessionManager.mode.value != AppMode.AUTHENTICATED || sessionManager.tokens() == null) return
+            sessionManager.sessionGeneration.value
         }
-
-        val requestedChannel = channelSlug.trim()
         emoteLoadJob = coroutineScope.launch {
-            _chatEmoteSets.value = emptyList()
-            var firstError: Throwable? = null
-            suspend fun tryLoad(request: suspend () -> kotlinx.serialization.json.JsonElement): Boolean {
-                try {
-                    val sets = ChatEmotePayload.parse(request())
-                    if (sets.isNotEmpty()) {
-                        _chatEmoteSets.value = sets
-                        Log.d(
-                            TAG,
-                            "Loaded ${sets.sumOf { it.emotes.size }} emotes in ${sets.size} sets"
-                        )
-                        return true
+            try {
+                val sets = emoteCatalog.load(requestedChannel, generation)
+                synchronized(emoteLock) {
+                    ensureActive()
+                    synchronized(sessionManager) {
+                        if (sessionManager.mode.value == AppMode.AUTHENTICATED &&
+                            sessionManager.sessionGeneration.value == generation
+                        ) {
+                            _chatEmoteSets.value = sets
+                        }
                     }
-                } catch (error: Throwable) {
-                    if (firstError == null) firstError = error
                 }
-                return false
-            }
-
-            if (!tryLoad { chatEmotesApi.getChannelEmotes(requestedChannel) }) {
-                tryLoad { chatEmotesApi.getChannelEmotesV2(requestedChannel) }
-            }
-            if (_chatEmoteSets.value.isEmpty()) {
-                firstError?.let {
-                    Log.w(
-                        TAG,
-                        "Could not load Kick emotes for $requestedChannel",
-                        it
-                    )
-                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not load Kick emotes for $requestedChannel", error)
             }
         }
     }
 
-    fun clearEmotes() {
+    fun clearEmotes() = synchronized(emoteLock) {
         emoteLoadJob?.cancel()
+        emoteLoadJob = null
         _chatEmoteSets.value = emptyList()
     }
 
@@ -491,7 +479,7 @@ class ChatRepository(
 
                     frame.error?.let { error ->
                         Log.e(TAG, "Centrifugo error ${error.code}: ${error.message}")
-                        reportSystemMessage(describeCentrifugoError(error.code, error.message))
+                        reportSystemMessage(CentrifugoErrors.describe(error.code, error.message))
                         handleCentrifugoError(error)
                         return
                     }
@@ -548,20 +536,6 @@ class ChatRepository(
                     )
                 }
             }
-
-            private fun describeCentrifugoError(code: Int?, fallback: String?): UiText =
-                when (code) {
-                    CentrifugoErrors.INTERNAL_SERVER_ERROR -> UiText.StringResource(R.string.chat_server_error)
-                    CentrifugoErrors.UNAUTHORIZED -> UiText.StringResource(R.string.chat_token_expired)
-                    CentrifugoErrors.UNKNOWN_CHANNEL -> UiText.StringResource(R.string.chat_channel_not_found)
-                    CentrifugoErrors.PERMISSION_DENIED -> UiText.StringResource(R.string.chat_permission_denied)
-                    CentrifugoErrors.METHOD_NOT_FOUND -> UiText.StringResource(R.string.chat_method_not_supported)
-                    CentrifugoErrors.ALREADY_SUBSCRIBED -> UiText.StringResource(R.string.chat_already_subscribed)
-                    CentrifugoErrors.LIMIT_EXCEEDED -> UiText.StringResource(R.string.chat_connection_limit)
-                    CentrifugoErrors.BAD_REQUEST -> UiText.StringResource(R.string.chat_bad_request)
-                    CentrifugoErrors.NOT_AVAILABLE -> UiText.StringResource(R.string.chat_unavailable)
-                    else -> UiText.DynamicString(fallback?.takeIf { it.isNotBlank() } ?: "")
-                }
 
             private fun parseCentrifugoFrame(rawText: String): CentrifugoFrameDto? =
                 CentrifugoFrameParser.parse(rawText)

@@ -15,14 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.components.OpenKickTopBarScaffold
 import com.gallbladderz.openkick.core.ui.components.KickPullToRefreshBox
 import com.gallbladderz.openkick.core.ui.components.StreamActionsSheet
 import com.gallbladderz.openkick.core.ui.components.ViewerCountBadge
@@ -113,11 +109,18 @@ fun FollowingScreen(
     onProfileClick: (String) -> Unit,
     onCategoryClick: (String) -> Unit = {}
 ) {
-    val bottomBarPadding =
-        80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarPadding = 80.dp
     val liveCount = (state as? FollowingUiState.Success)?.liveStreamers?.size ?: 0
 
-    Scaffold(topBar = { FollowingTopBar(liveCount, onManageClick) }) { paddingValues ->
+    OpenKickTopBarScaffold(
+        title = stringResource(R.string.followed_streams),
+        actions = {
+            if (liveCount > 0) LiveCountBadge(liveCount)
+            IconButton(onClick = onManageClick) {
+                Icon(Icons.Outlined.People, contentDescription = stringResource(R.string.all_followed))
+            }
+        }
+    ) { paddingValues ->
         KickPullToRefreshBox(
             isRefreshing = isRefreshing && state != FollowingUiState.Loading,
             onRefresh = onRefresh,
@@ -249,47 +252,19 @@ fun FollowingScreen(
 }
 
 @Composable
-private fun FollowingTopBar(liveCount: Int, onManageClick: () -> Unit) {
+private fun LiveCountBadge(liveCount: Int) {
+    val colors = MaterialTheme.colorScheme
+    val countDescription = stringResource(R.string.live_count_description, stringResource(R.string.live), liveCount)
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .background(MaterialTheme.colorScheme.background)
-            .padding(start = FollowingGutter, end = 8.dp),
+            .clearAndSetSemantics { contentDescription = countDescription }
+            .background(colors.surfaceContainerHigh, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.followed_streams),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (liveCount > 0) {
-                val countDescription = "${stringResource(R.string.live)}: $liveCount"
-                Row(
-                    modifier = Modifier
-                        .clearAndSetSemantics { contentDescription = countDescription }
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                    Text(
-                        text = liveCount.toString(),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-        }
-        IconButton(onClick = onManageClick) {
-            Icon(Icons.Outlined.People, contentDescription = stringResource(R.string.all_followed))
-        }
+        Box(Modifier.size(6.dp).background(colors.primary, CircleShape))
+        Text(liveCount.toString(), style = MaterialTheme.typography.labelSmall)
     }
 }
 

@@ -5,7 +5,7 @@
 
 package com.gallbladderz.openkick.core.network.api
 
-import com.gallbladderz.openkick.core.network.dto.profile.AccountDto
+import com.gallbladderz.openkick.core.network.dto.AccountDto
 import retrofit2.http.GET
 
 interface AccountApi {

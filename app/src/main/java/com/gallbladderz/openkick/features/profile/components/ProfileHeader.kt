@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -60,15 +62,17 @@ fun ProfileHeader(
     info: ProfileInfoUi,
     isFollowing: Boolean,
     onFollowClick: () -> Unit,
-    onWatchClick: () -> Unit
+    onWatchClick: () -> Unit,
+    topBar: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Column(Modifier.fillMaxWidth().background(colors.background)) {
         Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(128.dp).background(colors.surfaceContainer)) {
+            Box(Modifier.fillMaxWidth().height(128.dp + statusBarHeight).background(colors.surfaceContainer)) {
                 if (info.bannerUrl.isNotBlank()) {
                     AsyncImage(
                         model = info.bannerUrl,
@@ -80,15 +84,15 @@ fun ProfileHeader(
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.48f to Color.Transparent,
+                            0f to colors.surface.copy(alpha = 0.72f),
+                            0.48f to colors.surface.copy(alpha = 0f),
                             1f to colors.background
                         )
                     )
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 100.dp, end = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 100.dp + statusBarHeight, end = 16.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -115,6 +119,7 @@ fun ProfileHeader(
                 }
                 CompactFollowButton(isFollowing, onFollowClick)
             }
+            topBar()
         }
 
         Column(

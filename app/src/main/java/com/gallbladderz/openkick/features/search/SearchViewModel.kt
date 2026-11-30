@@ -10,8 +10,8 @@ package com.gallbladderz.openkick.features.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -61,9 +61,7 @@ class SearchViewModel(private val repository: SearchRepository) : ViewModel() {
                             }
                         }.onFailure { exception ->
                             _uiState.update {
-                                SearchUiState.Error(exception.message?.let {
-                                    UiText.DynamicString(it)
-                                } ?: UiText.StringResource(R.string.network_error))
+                                SearchUiState.Error(exception.toUiError())
                             }
                         }
                     }

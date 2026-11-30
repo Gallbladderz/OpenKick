@@ -6,7 +6,7 @@
 package com.gallbladderz.openkick
 
 import com.gallbladderz.openkick.core.auth.AppMode
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedChannel
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedChannel
 import com.gallbladderz.openkick.features.following.visibleChannels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

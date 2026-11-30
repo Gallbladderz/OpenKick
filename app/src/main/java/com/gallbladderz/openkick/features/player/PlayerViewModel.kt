@@ -22,11 +22,14 @@ import com.gallbladderz.openkick.core.player.PlayerManager
 import com.gallbladderz.openkick.core.player.VideoQuality
 import com.gallbladderz.openkick.core.ui.UiText
 import com.gallbladderz.openkick.features.following.FollowingRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -48,6 +51,9 @@ class PlayerViewModel(
 
     private val _channelLinks = MutableStateFlow<List<ChannelLink>>(emptyList())
     val channelLinks = _channelLinks.asStateFlow()
+
+    private val _followErrors = MutableSharedFlow<Exception>()
+    internal val followErrors = _followErrors.asSharedFlow()
 
     val chatMessages = chatRepository.chatMessages
     val pinnedMessage = chatRepository.pinnedMessage
@@ -121,13 +127,15 @@ class PlayerViewModel(
         isCurrentlyFollowed: Boolean
     ) {
         viewModelScope.launch {
-            runCatching {
+            try {
                 followingRepository.toggleStreamerFollow(
                     streamerName,
                     isCurrentlyFollowed
                 )
-            }.onFailure {
-                Log.e("PlayerVM", "Failed to toggle follow", it)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _followErrors.emit(error)
             }
         }
     }

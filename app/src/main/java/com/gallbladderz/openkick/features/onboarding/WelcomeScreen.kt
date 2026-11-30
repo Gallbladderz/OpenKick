@@ -105,7 +105,8 @@ fun WelcomeScreen(
                     icon = Icons.Rounded.AccountCircle,
                     features = listOf(
                         stringResource(R.string.welcome_account_feature_following),
-                        stringResource(R.string.welcome_account_feature_chat)
+                        stringResource(R.string.welcome_account_feature_chat),
+                        stringResource(R.string.welcome_account_feature_rewards)
                     ),
                     actionLabel = stringResource(R.string.welcome_sign_in),
                     onClick = onSignIn

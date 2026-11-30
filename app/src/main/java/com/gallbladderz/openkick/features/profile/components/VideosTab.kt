@@ -169,7 +169,7 @@ fun VideoGridCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                     Text(
-                        text = video.title,
+                        text = video.title.ifBlank { stringResource(R.string.untitled) },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,

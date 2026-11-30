@@ -12,23 +12,25 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,8 +44,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.components.OpenKickOverlayIconButton
+import com.gallbladderz.openkick.core.ui.components.OpenKickOverlayTopBar
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.ui.components.KickPullToRefreshBox
+import com.gallbladderz.openkick.features.following.FollowErrorNotice
 import com.gallbladderz.openkick.features.profile.components.ClipsTab
 import com.gallbladderz.openkick.features.profile.components.DescriptionTab
 import com.gallbladderz.openkick.features.profile.components.ProfileHeader
@@ -62,6 +67,8 @@ fun StreamerProfileRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+
+    FollowErrorNotice(viewModel.followErrors)
 
     StreamerProfileScreen(
         slug = slug,
@@ -97,17 +104,32 @@ fun StreamerProfileScreen(
         onLoadProfile(slug)
     }
 
+    val contentWindowInsets = ScaffoldDefaults.contentWindowInsets
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = if (state is ProfileUiState.Success) {
+            contentWindowInsets.exclude(WindowInsets.statusBars)
+        } else contentWindowInsets,
         topBar = {
-            ProfileTopAppBar(state = state, onBackClick = onBackClick)
+            if (state !is ProfileUiState.Success) {
+                OpenKickOverlayTopBar(
+                    title = stringResource(R.string.profile_title),
+                    onBack = onBackClick,
+                    onArtwork = false
+                )
+            }
         }
     ) { paddingValues ->
         KickPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
+            indicatorModifier = if (state is ProfileUiState.Success) {
+                Modifier.statusBarsPadding().padding(top = TopAppBarDefaults.TopAppBarExpandedHeight)
+            } else Modifier,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
                 .clipToBounds()
         ) {
             ProfileContent(
@@ -116,7 +138,8 @@ fun StreamerProfileScreen(
                 onStreamClick = onStreamClick,
                 onVideoClick = onVideoClick,
                 onClipClick = onClipClick,
-                onLoadMoreClips = onLoadMoreClips
+                onLoadMoreClips = onLoadMoreClips,
+                onBackClick = onBackClick
             )
         }
     }
@@ -124,44 +147,24 @@ fun StreamerProfileScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileTopAppBar(state: ProfileUiState, onBackClick: () -> Unit) {
+private fun ProfileTopAppBar(state: ProfileUiState.Success, onBackClick: () -> Unit) {
     val context = LocalContext.current
-
-    TopAppBar(
-        title = {
-            if (state !is ProfileUiState.Success) {
-                Text(stringResource(R.string.profile_title), fontWeight = FontWeight.Bold)
-            }
-        },
-        navigationIcon = {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back_button)
-                )
-            }
-        },
-        actions = {
-            if (state is ProfileUiState.Success) {
-                IconButton(onClick = {
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        putExtra(Intent.EXTRA_TEXT, "https://kick.com/${state.info.slug}")
-                        type = "text/plain"
-                    }
-                    val shareIntent = Intent.createChooser(sendIntent, null)
-                    context.startActivity(shareIntent)
-                }) {
-                    Icon(
-                        Icons.Default.Share,
-                        contentDescription = stringResource(R.string.share_profile_desc)
-                    )
+    val onArtwork = state.info.bannerUrl.isNotBlank()
+    OpenKickOverlayTopBar(title = null, onBack = onBackClick, onArtwork = onArtwork) {
+        OpenKickOverlayIconButton(
+            Icons.Default.Share,
+            stringResource(R.string.share_profile_desc),
+            onClick = {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    putExtra(Intent.EXTRA_TEXT, "https://kick.com/${state.info.slug}")
+                    type = "text/plain"
                 }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+                val shareIntent = Intent.createChooser(sendIntent, null)
+                context.startActivity(shareIntent)
+            },
+            onArtwork = onArtwork
         )
-    )
+    }
 }
 
 @Composable
@@ -171,7 +174,8 @@ fun ProfileContent(
     onStreamClick: (String) -> Unit,
     onVideoClick: (String) -> Unit,
     onClipClick: (ClipUiModel) -> Unit,
-    onLoadMoreClips: () -> Unit
+    onLoadMoreClips: () -> Unit,
+    onBackClick: () -> Unit
 ) {
     when (state) {
         is ProfileUiState.Loading -> {
@@ -200,7 +204,8 @@ fun ProfileContent(
                 onStreamClick = onStreamClick,
                 onVideoClick = onVideoClick,
                 onClipClick = onClipClick,
-                onLoadMoreClips = onLoadMoreClips
+                onLoadMoreClips = onLoadMoreClips,
+                onBackClick = onBackClick
             )
         }
     }
@@ -214,7 +219,8 @@ fun ProfileSuccessContent(
     onStreamClick: (String) -> Unit,
     onVideoClick: (String) -> Unit,
     onClipClick: (ClipUiModel) -> Unit,
-    onLoadMoreClips: () -> Unit
+    onLoadMoreClips: () -> Unit,
+    onBackClick: () -> Unit
 ) {
     val tabs = listOf(
         stringResource(R.string.description),
@@ -230,7 +236,7 @@ fun ProfileSuccessContent(
             isFollowing = uiState.isFollowing,
             onFollowClick = onToggleFollow,
             onWatchClick = { onStreamClick(uiState.info.slug) }
-        )
+        ) { ProfileTopAppBar(uiState, onBackClick) }
         PrimaryTabRow(
             selectedTabIndex = pagerState.currentPage,
             containerColor = MaterialTheme.colorScheme.background,

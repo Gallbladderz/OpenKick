@@ -7,7 +7,7 @@ package com.gallbladderz.openkick.core.data.mapper
 
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.chat.ChatReplaySource
-import com.gallbladderz.openkick.core.network.dto.home.ClipDto
+import com.gallbladderz.openkick.core.network.dto.ClipDto
 
 fun ClipDto.toUiModel(): ClipUiModel {
     val minutes = duration / 60
@@ -23,7 +23,7 @@ fun ClipDto.toUiModel(): ClipUiModel {
         videoUrl = clipUrl,
         views = views,
         durationFormatted = durationStr,
-        streamerName = streamer ?: "Anonymous",
+        streamerName = streamer.orEmpty(),
         streamerAvatarUrl = channel?.avatar.orEmpty()
             .ifBlank { user?.avatar.orEmpty() }.replace("\\/", "/"),
         streamerDisplayName = channel?.username?.takeIf { it.isNotBlank() }

@@ -18,18 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,11 +46,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.components.OpenKickOverlayIconButton
+import com.gallbladderz.openkick.core.ui.components.OpenKickOverlayTopBar
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.ui.components.StreamFilterBottomSheet
 import com.gallbladderz.openkick.features.categories.components.CategoryClipsList
@@ -83,14 +84,13 @@ fun CategoryDetailsRoute(
     val isFollowed = followedSlugs.contains(slug.lowercase())
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshFollowedCategories() }
     val context = LocalContext.current
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, context) {
         viewModel.followErrors.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, message.asString(context), Toast.LENGTH_SHORT).show()
         }
     }
 
     var showFilterSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     CategoryDetailsScreen(
         slug = slug,
@@ -109,7 +109,6 @@ fun CategoryDetailsRoute(
 
     if (showFilterSheet) {
         StreamFilterBottomSheet(
-            sheetState = sheetState,
             currentSort = sort,
             currentLanguages = langs,
             onDismissRequest = { showFilterSheet = false },
@@ -171,128 +170,136 @@ fun CategoryDetailsScreen(
         onLoadCategory(slug)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (state is CategoryDetailsUiState.Success)
-                            state.name
-                        else stringResource(R.string.loading),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
+    val colors = MaterialTheme.colorScheme
+    val details = state as? CategoryDetailsUiState.Success
+    val cover = details?.bannerUrl?.takeIf { it.isNotBlank() }
+
+    Box(Modifier.fillMaxSize().background(colors.surface)) {
+        if (cover != null) {
+            Box(Modifier.fillMaxWidth().height(220.dp)) {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to colors.surface.copy(alpha = 0.76f),
+                            1f to colors.surface
+                        )
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_button)
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onFilterClick) {
-                        Icon(
-                            Icons.Default.FilterList,
-                            contentDescription = stringResource(R.string.filter_sort)
-                        )
-                    }
-                    IconButton(onClick = {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "https://kick.com/categories/$slug")
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, null))
-                    }) {
-                        Icon(
-                            Icons.Default.Share,
-                            contentDescription = stringResource(R.string.share_desc)
-                        )
-                    }
-                }
-            )
+                )
+            }
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            when (val currentState = state) {
-                is CategoryDetailsUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-
-                is CategoryDetailsUiState.Error -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            currentState.message.asString(),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-
-                is CategoryDetailsUiState.Success -> {
-                    var headerHeightPx by remember(slug) { mutableIntStateOf(0) }
-                    var headerOffsetPx by remember(slug, selectedTabIndex) { mutableFloatStateOf(0f) }
-                    val headerScrollConnection = remember(slug, selectedTabIndex) {
-                        object : NestedScrollConnection {
-                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                headerOffsetPx = (headerOffsetPx + available.y)
-                                    .coerceIn(-headerHeightPx.toFloat(), 0f)
-                                return Offset.Zero
+        Scaffold(
+            containerColor = colors.surface.copy(alpha = 0f),
+            topBar = {
+                OpenKickOverlayTopBar(
+                    title = if (details == null) stringResource(R.string.loading)
+                    else details.name.ifBlank { stringResource(R.string.category_title_fallback) },
+                    onBack = onBackClick,
+                    onArtwork = cover != null
+                ) {
+                    OpenKickOverlayIconButton(
+                        Icons.Default.FilterList, stringResource(R.string.filter_sort),
+                        onClick = onFilterClick, onArtwork = cover != null
+                    )
+                    OpenKickOverlayIconButton(
+                        Icons.Default.Share, stringResource(R.string.share_desc),
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "https://kick.com/categories/$slug")
                             }
+                            context.startActivity(Intent.createChooser(shareIntent, null))
+                        },
+                        onArtwork = cover != null
+                    )
+                }
+            }
+        ) { paddingValues ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                when (val currentState = state) {
+                    is CategoryDetailsUiState.Loading -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    CategoryHeader(
-                        bannerUrl = currentState.bannerUrl,
-                        viewers = currentState.viewers,
-                        tags = currentState.tags,
-                        isFollowed = isFollowed,
-                        onFollowClick = onToggleFollow,
-                        modifier = Modifier
-                            .clipToBounds()
-                            .layout { measurable, constraints ->
-                                val header = measurable.measure(constraints)
-                                val hiddenHeight = (-headerOffsetPx).roundToInt().coerceIn(0, header.height)
-                                layout(header.width, header.height - hiddenHeight) {
-                                    header.placeRelative(0, -hiddenHeight)
+
+                    is CategoryDetailsUiState.Error -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                currentState.message.asString(),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    is CategoryDetailsUiState.Success -> {
+                        var headerHeightPx by remember(slug) { mutableIntStateOf(0) }
+                        var headerOffsetPx by remember(slug, selectedTabIndex) { mutableFloatStateOf(0f) }
+                        val headerScrollConnection = remember(slug, selectedTabIndex) {
+                            object : NestedScrollConnection {
+                                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                    headerOffsetPx = (headerOffsetPx + available.y)
+                                        .coerceIn(-headerHeightPx.toFloat(), 0f)
+                                    return Offset.Zero
                                 }
                             }
-                            .onSizeChanged { headerHeightPx = it.height }
-                    )
+                        }
+                        CategoryHeader(
+                            bannerUrl = currentState.bannerUrl,
+                            viewers = currentState.viewers,
+                            tags = currentState.tags,
+                            isFollowed = isFollowed,
+                            onFollowClick = onToggleFollow,
+                            modifier = Modifier
+                                .clipToBounds()
+                                .layout { measurable, constraints ->
+                                    val header = measurable.measure(constraints)
+                                    val hiddenHeight = (-headerOffsetPx).roundToInt().coerceIn(0, header.height)
+                                    layout(header.width, header.height - hiddenHeight) {
+                                        header.placeRelative(0, -hiddenHeight)
+                                    }
+                                }
+                                .onSizeChanged { headerHeightPx = it.height }
+                        )
 
-                    CategoryTabs(
-                        selectedTabIndex = selectedTabIndex,
-                        tabs = tabs,
-                        onTabSelected = { selectedTabIndex = it }
-                    )
+                        CategoryTabs(
+                            selectedTabIndex = selectedTabIndex,
+                            tabs = tabs,
+                            onTabSelected = { selectedTabIndex = it }
+                        )
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .nestedScroll(headerScrollConnection)
-                    ) {
-                        if (selectedTabIndex == 0) {
-                            CategoryStreamsGrid(
-                                streams = currentState.streams,
-                                viewers = currentState.viewers,
-                                gridState = gridState,
-                                onStreamClick = onStreamClick,
-                                onProfileClick = onProfileClick
-                            )
-                        } else {
-                            CategoryClipsList(
-                                clips = currentState.clips,
-                                listState = listState,
-                                onClipClick = onClipClick,
-                                onProfileClick = onProfileClick
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .nestedScroll(headerScrollConnection)
+                        ) {
+                            if (selectedTabIndex == 0) {
+                                CategoryStreamsGrid(
+                                    streams = currentState.streams,
+                                    viewers = currentState.viewers,
+                                    gridState = gridState,
+                                    onStreamClick = onStreamClick,
+                                    onProfileClick = onProfileClick
+                                )
+                            } else {
+                                CategoryClipsList(
+                                    clips = currentState.clips,
+                                    listState = listState,
+                                    onClipClick = onClipClick,
+                                    onProfileClick = onProfileClick
+                                )
+                            }
                         }
                     }
                 }

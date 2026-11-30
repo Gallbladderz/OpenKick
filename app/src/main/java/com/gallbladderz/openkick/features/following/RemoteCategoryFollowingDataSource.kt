@@ -9,7 +9,7 @@ package com.gallbladderz.openkick.features.following
 import com.gallbladderz.openkick.core.auth.AppMode
 import com.gallbladderz.openkick.core.auth.SessionManager
 import com.gallbladderz.openkick.core.network.api.CategoryFollowingApi
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedCategory
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine

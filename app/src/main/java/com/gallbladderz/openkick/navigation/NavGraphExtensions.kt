@@ -10,10 +10,10 @@ package com.gallbladderz.openkick.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +25,8 @@ import androidx.navigation.toRoute
 import com.gallbladderz.openkick.LocalBottomBarOffset
 import com.gallbladderz.openkick.core.player.LocalGlobalPlayerController
 import com.gallbladderz.openkick.core.player.PlayerMedia
+import com.gallbladderz.openkick.features.rewards.RewardsScreen
+import com.gallbladderz.openkick.features.drops.DropsScreen
 import com.gallbladderz.openkick.features.search.SearchScreen
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -35,17 +37,14 @@ fun NavGraphBuilder.mainTabsScreen(navController: NavController) {
         val coroutineScope = rememberCoroutineScope()
         val bottomBarOffset = LocalBottomBarOffset.current
 
-        Scaffold { innerPadding ->
+        Scaffold(containerColor = MaterialTheme.colorScheme.surface) {
             val globalPlayerController = LocalGlobalPlayerController.current
 
             Box(modifier = Modifier.fillMaxSize()) {
 
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-
-                        .padding(top = innerPadding.calculateTopPadding())
+                    modifier = Modifier.fillMaxSize()
                 ) { page ->
                     when (MainTab.entries[page]) {
                         MainTab.HOME -> {
@@ -80,7 +79,7 @@ fun NavGraphBuilder.mainTabsScreen(navController: NavController) {
                         }
 
                         MainTab.SETTINGS -> {
-                            com.gallbladderz.openkick.features.profile.SettingsRoute(
+                            com.gallbladderz.openkick.features.settings.SettingsRoute(
                                 onProfileClick = { slug ->
                                     navController.navigate(StreamerProfileRoute(slug))
                                 },
@@ -91,6 +90,8 @@ fun NavGraphBuilder.mainTabsScreen(navController: NavController) {
                                     navController.navigate(NotificationSettingsRoute)
                                 },
                                 onDownloadsClick = { navController.navigate(DownloadsRoute) },
+                                onRewardsClick = { navController.navigate(RewardsRoute) },
+                                onDropsClick = { navController.navigate(DropsRoute) },
                                 onContentSettingsClick = {
                                     navController.navigate(ContentSettingsRoute)
                                 },
@@ -162,7 +163,7 @@ fun NavGraphBuilder.searchScreen(navController: NavController) {
 
 fun NavGraphBuilder.languageSettingsScreen(navController: NavController) {
     composable<LanguageSettingsRoute> {
-        com.gallbladderz.openkick.features.profile.LanguageSettingsRoute(
+        com.gallbladderz.openkick.features.settings.LanguageSettingsRoute(
             onBackClick = { navController.popBackStack() }
         )
     }
@@ -170,7 +171,7 @@ fun NavGraphBuilder.languageSettingsScreen(navController: NavController) {
 
 fun NavGraphBuilder.notificationSettingsScreen(navController: NavController) {
     composable<NotificationSettingsRoute> {
-        com.gallbladderz.openkick.features.profile.NotificationSettingsScreen(
+        com.gallbladderz.openkick.features.settings.NotificationSettingsScreen(
             onBackClick = { navController.popBackStack() }
         )
     }
@@ -182,6 +183,23 @@ fun NavGraphBuilder.downloadsScreen(navController: NavController) {
         com.gallbladderz.openkick.features.downloads.DownloadsScreen(
             onBack = { navController.popBackStack() },
             onPlay = { id -> player.openRecording(PlayerMedia.Recording.Download(id)) }
+        )
+    }
+}
+
+fun NavGraphBuilder.rewardsScreen(navController: NavController) {
+    composable<RewardsRoute> {
+        RewardsScreen(onBack = { navController.popBackStack() })
+    }
+}
+
+fun NavGraphBuilder.dropsScreen(navController: NavController) {
+    composable<DropsRoute> {
+        val player = LocalGlobalPlayerController.current
+        DropsScreen(
+            onBack = { navController.popBackStack() },
+            onCategoryClick = { slug -> navController.navigate(CategoryDetailsRoute(slug)) },
+            onChannelClick = { slug -> player.expandPlayer(slug) }
         )
     }
 }
@@ -217,7 +235,7 @@ fun NavGraphBuilder.streamerProfileScreen(navController: NavController) {
 
 fun NavGraphBuilder.contentSettingsScreen(navController: NavController) {
     composable<ContentSettingsRoute> {
-        com.gallbladderz.openkick.features.profile.ContentSettingsRoute(
+        com.gallbladderz.openkick.features.settings.ContentSettingsRoute(
             onBackClick = { navController.popBackStack() }
         )
     }
@@ -225,7 +243,7 @@ fun NavGraphBuilder.contentSettingsScreen(navController: NavController) {
 
 fun NavGraphBuilder.themeSettingsScreen(navController: NavController) {
     composable<ThemeSettingsRoute> {
-        com.gallbladderz.openkick.features.profile.ThemeSettingsRoute(
+        com.gallbladderz.openkick.features.settings.ThemeSettingsRoute(
             onBackClick = { navController.popBackStack() }
         )
     }
@@ -233,7 +251,7 @@ fun NavGraphBuilder.themeSettingsScreen(navController: NavController) {
 
 fun NavGraphBuilder.aboutAppScreen(navController: NavController) {
     composable<AboutAppRoute> {
-        com.gallbladderz.openkick.features.profile.AboutAppRoute(
+        com.gallbladderz.openkick.features.settings.AboutAppRoute(
             onBackClick = { navController.popBackStack() },
             onLicensesClick = { navController.navigate(LicensesRoute) }
         )
@@ -242,7 +260,7 @@ fun NavGraphBuilder.aboutAppScreen(navController: NavController) {
 
 fun NavGraphBuilder.licensesScreen(navController: NavController) {
     composable<LicensesRoute> {
-        com.gallbladderz.openkick.features.profile.LicensesScreen(
+        com.gallbladderz.openkick.features.settings.LicensesScreen(
             onBackClick = { navController.popBackStack() }
         )
     }

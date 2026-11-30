@@ -18,6 +18,7 @@ import com.gallbladderz.openkick.core.domain.chat.PinnedChatMessage
 import com.gallbladderz.openkick.core.domain.chat.ChatMode
 import com.gallbladderz.openkick.core.domain.model.ChannelLink
 import com.gallbladderz.openkick.features.player.ChatSendState
+import com.gallbladderz.openkick.features.player.components.chat.ChatList
 
 @Suppress("UNUSED_PARAMETER")
 @Composable

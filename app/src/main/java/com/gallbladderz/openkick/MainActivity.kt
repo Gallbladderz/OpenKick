@@ -68,15 +68,17 @@ import com.gallbladderz.openkick.core.ui.components.KickSignInPrompt
 import com.gallbladderz.openkick.features.player.DraggablePlayerContainer
 import com.gallbladderz.openkick.features.player.PlayerRoute
 import com.gallbladderz.openkick.features.player.RecordedPlayerOverlay
-import com.gallbladderz.openkick.features.profile.MainViewModel
 import com.gallbladderz.openkick.navigation.CategoryDetailsRoute
 import com.gallbladderz.openkick.navigation.ClipPlayerRoute
 import com.gallbladderz.openkick.navigation.KickLinkDestination
 import com.gallbladderz.openkick.navigation.KickWebLink
+import com.gallbladderz.openkick.navigation.LiveStreamDestination
+import com.gallbladderz.openkick.navigation.OpenLiveNotificationAction
 import com.gallbladderz.openkick.navigation.OpenKickNavHost
 import com.gallbladderz.openkick.navigation.StreamerProfileRoute
 import com.gallbladderz.openkick.navigation.VodPlayerRoute
 import com.gallbladderz.openkick.navigation.parseKickWebLink
+import com.gallbladderz.openkick.navigation.parseLiveNotificationLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
@@ -109,7 +111,10 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             handleKickLinkIntent(intent)
         } else {
-            pendingKickLink = savedInstanceState.getString(PendingKickLinkKey)?.let(::parseKickWebLink)
+            pendingKickLink = savedInstanceState.getString(PendingKickLinkKey)?.let {
+                parseLiveNotificationLink(it) ?: parseKickWebLink(it)
+            }
+            if (intent?.action == OpenLiveNotificationAction) handleKickLinkIntent(intent)
         }
         lifecycleScope.launch {
             combine(
@@ -161,9 +166,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleKickLinkIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        val link = parseKickWebLink(uri.toString()) ?: return
+        val uri = intent?.data ?: return
+        val link = when (intent.action) {
+            OpenLiveNotificationAction -> parseLiveNotificationLink(uri.toString())
+            Intent.ACTION_VIEW -> parseKickWebLink(uri.toString())
+            else -> null
+        } ?: return
         intent.data = null
         if (link.destination != null) {
             pendingKickLink = link
@@ -190,8 +198,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = oauthManager.handleCallback(callback)
             if (result.isFailure) {
-                authError.value =
-                    result.exceptionOrNull()?.message ?: getString(R.string.auth_error)
+                authError.value = getString(R.string.sign_in_error)
             }
         }
     }
@@ -247,12 +254,14 @@ fun OpenKickAppContent(
     val mode by session.mode.collectAsStateWithLifecycle()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     if (mode == AppMode.UNDECIDED) {
+        val signInError = stringResource(R.string.sign_in_error)
+        val modeChangeError = stringResource(R.string.mode_change_error)
         KickSignInPrompt(
-            onContinue = { runCatching { oauth.beginLogin() }.onFailure { showError(it.message) } }
+            onContinue = { runCatching { oauth.beginLogin() }.onFailure { showError(signInError) } }
         ) { requestSignIn ->
             WelcomeScreen(
                 onSignIn = requestSignIn,
-                onAutonomous = { runCatching { session.selectAutonomous() }.onFailure { showError(it.message) } }
+                onAutonomous = { runCatching { session.selectAutonomous() }.onFailure { showError(modeChangeError) } }
             )
         }
     } else {
@@ -277,6 +286,7 @@ fun OpenKickAppContent(
         LaunchedEffect(kickDestination, navController) {
             if (kickDestination == null) return@LaunchedEffect
             when (kickDestination) {
+                is LiveStreamDestination -> globalPlayerController.expandPlayer(kickDestination.slug)
                 is ClipPlayerRoute -> globalPlayerController.openRecording(
                     PlayerMedia.Recording.Clip(kickDestination.clipId)
                 )

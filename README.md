@@ -19,14 +19,16 @@
 ## Features
 
 - **Kick account and guest mode.** Sign in to sync followed channels and categories and write in chat. Guest mode keeps follows on your device and lets you read chat.
+- **Daily rewards and event challenges.** Sign in to track watch-time progress and reset times, open eligible reward cases, and see what you unlocked. The rewards dashboard shows your account level, progress toward the next level, seven-day streak, and available streak recoveries.
+- **Drops and rewards.** Sign in to browse active, upcoming, claimed, and expired campaigns and view your reward inventory. Check campaign requirements, track watch time, open the relevant category, and claim eligible Drops in OpenKick.
 - **Live streams, VODs, and clips.** Rewind live streams when a DVR window or archive is available, jump back to live, and resume VODs where you stopped. The player includes quality selection and fullscreen gestures for brightness and volume.
 - **Mini-player, background playback, and picture-in-picture.** Minimize streams, clips, and VODs inside the app or keep watching or listening while using other apps.
-- **Downloads and offline playback.** Download clips and VODs in the background, choose a quality and time range for supported VODs, and play saved media offline. Manage downloads from Settings.
-- **Live chat and chat replay.** Swipe to reply, view pinned messages and badges, and see unread counts when scrolling is paused. Watch synchronized chat replay on supported clips and VODs.
-- **Kick and 7TV emotes.** Search the emote picker, browse channel and global 7TV sets, and view animated, wide, and overlapping emotes. Toggle 7TV in chat settings.
-- **Following and notifications.** See which followed channels are live, search your follows, and receive alerts when followed channels go live.
-- **Search, discovery, and Kick links.** Search channels, streams, and categories, browse category feeds and streamer profiles, and open Kick links to channels, categories, clips, and VODs in the app.
-- **Personalization.** Use dynamic colors or Catppuccin themes and adjust chat text size, name colors, badges, and emote animation with a live preview.
+- **Downloads and offline playback.** Download clips and VODs in the background, choose a quality and time range for supported VODs, and play saved media offline. Filter downloads and check their progress and storage use in Settings.
+- **Live chat and chat replay.** Swipe to reply, view pinned messages and badges, and see unread counts when scrolling is paused. Watch synchronized chat replay on supported clips and VODs. For supported downloads, save chat for offline replay and retry chat downloads separately from the video. Replay stays synchronized with trimmed VODs.
+- **Kick and 7TV emotes.** Search the emote picker, browse channel and global 7TV sets, and view animated, wide, and overlapping emotes. Toggle 7TV in chat settings. OpenKick caches emote images across app restarts and reuses recently loaded Kick emote sets.
+- **Following and notifications.** See which followed channels are live, search your follows, and tap a live notification to open the stream directly. Alerts work with both account-synced and local follows.
+- **Search, discovery, and Kick links.** Browse featured streams, category feeds, and streamer profiles. Switch between list and grid layouts, filter streams by language, and change their sort order. Search channels, streams, and categories, and open Kick links to channels, categories, clips, and VODs in the app.
+- **Personalization.** Preview Catppuccin palettes, pick an accent color, or use Material You dynamic colors. Customize chat text size, name colors, badges, and emote animation with a preview that stays visible while you scroll through chat settings.
 
 ## Build
 

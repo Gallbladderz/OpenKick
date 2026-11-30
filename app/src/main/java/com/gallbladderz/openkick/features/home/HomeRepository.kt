@@ -12,7 +12,7 @@ import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.model.StreamUiModel
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.core.network.dto.home.HomeLivestreamItem
+import com.gallbladderz.openkick.core.network.dto.HomeLivestreamItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,10 +50,12 @@ class HomeRepository(
         withContext(Dispatchers.IO) {
             try {
                 val response = apiService.getTopClips(cursor = cursor)
-                val uiModels = response.actualClips.map { it.toUiModel() }
+                val uiModels = response.actualClips.distinctBy { it.id }.map { it.toUiModel() }
                 val nextCursor = response.actualCursor
 
                 Result.success(Pair(uiModels, if (nextCursor.isNullOrBlank()) null else nextCursor))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e.toDomainError())
             }
@@ -62,13 +64,16 @@ class HomeRepository(
 
 fun HomeLivestreamItem.toDomain(): StreamUiModel {
     val stream = this.actualStream
+    val slug = stream.channel?.slug ?: stream.channel?.username.orEmpty()
     return StreamUiModel(
         id = stream.id ?: "0",
-        streamerName = stream.channel?.slug ?: stream.channel?.username ?: "Unknown",
+        streamerName = slug,
         title = stream.sessionTitle,
         viewers = stream.viewerCount,
-        category = stream.category?.name ?: "No Category",
+        category = stream.category?.name.orEmpty(),
         categorySlug = stream.category?.slug ?: "",
-        thumbnailUrl = stream.thumbnail?.finalUrl ?: ""
+        thumbnailUrl = stream.thumbnail?.finalUrl ?: "",
+        avatarUrl = stream.channel?.profilePic.orEmpty(),
+        displayName = stream.channel?.username?.takeIf { it.isNotBlank() } ?: slug
     )
 }

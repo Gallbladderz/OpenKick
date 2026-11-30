@@ -58,6 +58,9 @@ import com.gallbladderz.openkick.features.player.PlayerUiState
 import com.gallbladderz.openkick.features.player.models.LivePlaybackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.gallbladderz.openkick.features.player.components.chat.ChatList
+import com.gallbladderz.openkick.features.player.components.controls.PlayerControlsOverlay
+import com.gallbladderz.openkick.features.player.components.controls.PlayerGestureArea
 
 @Composable
 fun PlayerContent(

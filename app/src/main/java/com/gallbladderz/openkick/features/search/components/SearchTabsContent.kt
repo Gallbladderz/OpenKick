@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -54,6 +55,7 @@ fun SearchTabsContent(
 ) {
     val pagerState = rememberPagerState(pageCount = { 3 })
     val coroutineScope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
     val titles = listOf(
         stringResource(R.string.tab_channels),
         stringResource(R.string.tab_streams),
@@ -63,16 +65,17 @@ fun SearchTabsContent(
     Column(modifier = Modifier.fillMaxSize()) {
         PrimaryTabRow(
             selectedTabIndex = pagerState.currentPage,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.primary
+            containerColor = colors.surface,
+            contentColor = colors.primary,
+            divider = { HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f)) }
         ) {
             titles.forEachIndexed { index, title ->
                 Tab(
                     selected = pagerState.currentPage == index,
                     onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
                     text = { Text(text = title, overflow = TextOverflow.Ellipsis, maxLines = 1) },
-                    selectedContentColor = MaterialTheme.colorScheme.primary,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    selectedContentColor = colors.primary,
+                    unselectedContentColor = colors.onSurfaceVariant
                 )
             }
         }

@@ -5,10 +5,10 @@
 
 package com.gallbladderz.openkick.features.profile
 
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1Livestream
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1Response
-import com.gallbladderz.openkick.core.network.dto.profile.PreviousLivestreamDto
-import com.gallbladderz.openkick.core.network.dto.profile.VideoItemDto
+import com.gallbladderz.openkick.core.network.dto.ChannelV1Livestream
+import com.gallbladderz.openkick.core.network.dto.ChannelV1Response
+import com.gallbladderz.openkick.core.network.dto.PreviousLivestreamDto
+import com.gallbladderz.openkick.core.network.dto.VideoItemDto
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset

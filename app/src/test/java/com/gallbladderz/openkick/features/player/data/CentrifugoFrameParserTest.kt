@@ -7,6 +7,9 @@
 
 package com.gallbladderz.openkick.features.player.data
 
+import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.UiText
+
 import com.gallbladderz.openkick.core.network.chat.CentrifugoFrameParser
 
 import com.gallbladderz.openkick.core.network.chat.CentrifugoErrors
@@ -146,11 +149,13 @@ class CentrifugoFrameParserTest {
 
     @Test
     fun `describe maps known codes`() {
-        assertTrue(
-            CentrifugoErrors.describe(CentrifugoErrors.UNAUTHORIZED, null).contains("Токен")
+        assertEquals(
+            R.string.chat_token_expired,
+            (CentrifugoErrors.describe(CentrifugoErrors.UNAUTHORIZED, null) as UiText.StringResource).resId
         )
-        assertTrue(
-            CentrifugoErrors.describe(CentrifugoErrors.PERMISSION_DENIED, null).contains("доступа")
+        assertEquals(
+            R.string.chat_permission_denied,
+            (CentrifugoErrors.describe(CentrifugoErrors.PERMISSION_DENIED, null) as UiText.StringResource).resId
         )
     }
 
@@ -158,20 +163,20 @@ class CentrifugoFrameParserTest {
     fun `describe falls back to server message for unknown code`() {
         val result = CentrifugoErrors.describe(9999, "что-то неожиданное")
 
-        assertEquals("что-то неожиданное", result)
+        assertEquals(UiText.DynamicString("что-то неожиданное"), result)
     }
 
     @Test
     fun `describe uses generic text when code and message are unknown`() {
         val result = CentrifugoErrors.describe(9999, null)
 
-        assertEquals("Ошибка сервера чата", result)
+        assertEquals(R.string.chat_server_error, (result as UiText.StringResource).resId)
     }
 
     @Test
     fun `describe ignores blank server message`() {
         val result = CentrifugoErrors.describe(null, "   ")
 
-        assertEquals("Ошибка сервера чата", result)
+        assertEquals(R.string.chat_server_error, (result as UiText.StringResource).resId)
     }
 }

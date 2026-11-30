@@ -29,7 +29,7 @@ fun ChatMessageDataDto.toDomainModel(
     channelSubscriberBadges: Map<Int, String> = emptyMap()
 ): ChatMessage {
     val id = this.id ?: UUID.randomUUID().toString()
-    val senderName = this.sender?.username ?: "Anonymous"
+    val senderName = this.sender?.username.orEmpty()
     val senderColor = this.sender?.identity?.let { identity ->
 
         identity.username_color?.takeIf { it.isNotBlank() } ?: identity.color

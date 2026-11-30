@@ -48,7 +48,7 @@ data class LivestreamDto(
     val uuid: String? = null,
     val playback_url: String? = null,
     val viewer_count: Int = 0,
-    val session_title: String = "Stream",
+    val session_title: String = "",
     val category: CategoryDto? = null,
     val start_time: String? = null
 ) {

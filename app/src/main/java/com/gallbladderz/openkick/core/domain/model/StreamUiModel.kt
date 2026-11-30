@@ -15,5 +15,7 @@ data class StreamUiModel(
     val viewers: Int,
     val category: String,
     val categorySlug: String,
-    val thumbnailUrl: String
+    val thumbnailUrl: String,
+    val avatarUrl: String = "",
+    val displayName: String = streamerName
 )

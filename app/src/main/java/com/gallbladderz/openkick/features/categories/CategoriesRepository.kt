@@ -14,8 +14,8 @@ import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.model.StreamUiModel
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.core.network.dto.categories.CategoryDetailsResponse
-import com.gallbladderz.openkick.core.network.dto.categories.CategoryDto
+import com.gallbladderz.openkick.core.network.dto.CategoryDetailsResponse
+import com.gallbladderz.openkick.core.network.dto.CategoryDto
 import com.gallbladderz.openkick.features.home.toDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow

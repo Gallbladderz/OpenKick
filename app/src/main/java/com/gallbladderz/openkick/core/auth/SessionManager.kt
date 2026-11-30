@@ -52,7 +52,7 @@ class SessionManager(context: Context) {
             .putLong(EXPIRES, tokens.expiresAt)
             .putString(MODE, AppMode.AUTHENTICATED.name)
         if (accountChanged) {
-            editor.remove(ACCOUNT_USERNAME).remove(ACCOUNT_AVATAR).remove(ACCOUNT_SLUG)
+            editor.remove(ACCOUNT_USERNAME).remove(ACCOUNT_AVATAR).remove(ACCOUNT_SLUG).remove(NOTIFICATION_LIVE_CHANNELS)
         }
         check(editor.commit()) { "Could not persist OAuth session" }
         if (accountChanged) _sessionGeneration.value++
@@ -82,6 +82,24 @@ class SessionManager(context: Context) {
             .putString(ACCOUNT_AVATAR, account.avatarUrl)
             .putString(ACCOUNT_SLUG, account.profileSlug)
             .commit()
+    }
+
+    @Synchronized
+    internal fun recordNotificationLiveChannels(
+        expectedGeneration: Long,
+        liveChannels: Set<String>,
+        uncheckedChannels: Set<String>
+    ): Set<String> {
+        if (_mode.value != AppMode.AUTHENTICATED || _sessionGeneration.value != expectedGeneration) return emptySet()
+        val previous = if (preferences.contains(NOTIFICATION_LIVE_CHANNELS)) {
+            preferences.getStringSet(NOTIFICATION_LIVE_CHANNELS, emptySet()).orEmpty()
+        } else null
+        val snapshot = liveChannels + previous.orEmpty().intersect(uncheckedChannels)
+        if (previous == snapshot) return emptySet()
+        check(preferences.edit().putStringSet(NOTIFICATION_LIVE_CHANNELS, snapshot).commit()) {
+            "Could not persist stream notification state"
+        }
+        return if (previous == null) emptySet() else snapshot - previous
     }
 
     @Synchronized
@@ -139,6 +157,7 @@ class SessionManager(context: Context) {
                 .remove(ACCOUNT_USERNAME)
                 .remove(ACCOUNT_AVATAR)
                 .remove(ACCOUNT_SLUG)
+                .remove(NOTIFICATION_LIVE_CHANNELS)
                 .putString(MODE, AppMode.AUTONOMOUS.name)
                 .commit()
         ) { "Could not clear OAuth session" }
@@ -184,6 +203,7 @@ class SessionManager(context: Context) {
         private const val ACCOUNT_USERNAME = "account_username"
         private const val ACCOUNT_AVATAR = "account_avatar"
         private const val ACCOUNT_SLUG = "account_slug"
+        private const val NOTIFICATION_LIVE_CHANNELS = "notification_live_channels"
         private const val PENDING_VERIFIER = "pending_pkce_verifier"
         private const val PENDING_STATE = "pending_oauth_state"
     }

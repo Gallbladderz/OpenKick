@@ -25,7 +25,6 @@ internal fun Tracks.toVideoQualityOptions(context: Context): List<VideoQuality> 
             }
         }
     }
-    val locale = context.resources.configuration.locales[0]
     val manualOptions = videoTracks
         .sortedWith(compareByDescending<VideoTrack> { it.format.height }
             .thenByDescending { it.format.frameRate }
@@ -41,7 +40,7 @@ internal fun Tracks.toVideoQualityOptions(context: Context): List<VideoQuality> 
                 }
                 if (track.bitrate >= 50_000) {
                     append(' ')
-                    append(String.format(locale, "%.1f Mbps", track.bitrate / 1_000_000.0))
+                    append(context.getString(R.string.quality_bitrate, track.bitrate / 1_000_000.0))
                 }
             }
             VideoQuality(label, track.group, track.index)

@@ -160,7 +160,7 @@ fun OpenKickTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
+            window.statusBarColor = colorScheme.surface.copy(alpha = 0f).toArgb()
             window.navigationBarColor = colorScheme.background.toArgb()
             window.decorView.setBackgroundColor(colorScheme.background.toArgb())
 

@@ -6,16 +6,20 @@
 package com.gallbladderz.openkick.features.following
 
 
+import android.util.Log
+import com.gallbladderz.openkick.BuildConfig
 import com.gallbladderz.openkick.core.auth.AppMode
 import com.gallbladderz.openkick.core.auth.SessionManager
 import com.gallbladderz.openkick.core.network.api.FollowingApi
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedChannel
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import retrofit2.HttpException
+import retrofit2.Response
 
 class RemoteFollowingDataSource(
     private val api: FollowingApi,
@@ -32,9 +36,8 @@ class RemoteFollowingDataSource(
     fun currentChannels(): List<RemoteFollowedChannel> =
         visibleChannels(session.mode.value, session.sessionGeneration.value, loaded.value)
 
-    suspend fun refresh(generation: Long = session.sessionGeneration.value) {
+    suspend fun refresh(generation: Long = session.sessionGeneration.value): List<RemoteFollowedChannel> =
         requestMutex.withLock { refreshUnderLock(generation) }
-    }
 
     private suspend fun refreshUnderLock(generation: Long): List<RemoteFollowedChannel> {
         val allChannels = mutableListOf<RemoteFollowedChannel>()
@@ -62,7 +65,7 @@ class RemoteFollowingDataSource(
 
             confirmChannelFollow(
                 slug = channel.slug,
-                follow = { api.follow(channel.slug) },
+                follow = { api.follow(channel.slug).requireSuccess() },
                 reload = { refreshUnderLock(generation) }
             )
             checkSession(generation)
@@ -81,11 +84,11 @@ class RemoteFollowingDataSource(
         mutate { api.unfollow(slug) }
     }
 
-    private suspend fun mutate(action: suspend () -> Unit) {
+    private suspend fun mutate(action: suspend () -> Response<Void>) {
         val generation = session.sessionGeneration.value
         requestMutex.withLock {
             checkSession(generation)
-            action()
+            action().requireSuccess()
             refreshUnderLock(generation)
         }
     }
@@ -94,6 +97,16 @@ class RemoteFollowingDataSource(
         check(session.mode.value == AppMode.AUTHENTICATED && session.sessionGeneration.value == generation) {
             "Session changed while updating subscriptions"
         }
+    }
+}
+
+private fun Response<Void>.requireSuccess() {
+    if (!isSuccessful) {
+        if (BuildConfig.DEBUG) {
+            Log.w("OpenKickFollow", "${raw().request.method}: HTTP ${code()}")
+        }
+        errorBody()?.close()
+        throw HttpException(this)
     }
 }
 

@@ -13,6 +13,7 @@ import com.gallbladderz.openkick.core.datastore.SettingsRepository
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.model.StreamUiModel
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -159,7 +160,7 @@ class HomeViewModel(
                 if (streamsResult.isFailure && clipsResult.isFailure) {
                     val ex = streamsResult.exceptionOrNull() ?: clipsResult.exceptionOrNull()
                     _uiState.update {
-                        HomeUiState.Error(ex?.message?.let { UiText.DynamicString(it) }
+                        HomeUiState.Error(ex?.toUiError(R.string.total_failure)
                             ?: UiText.StringResource(R.string.total_failure))
                     }
                 } else {
@@ -175,8 +176,7 @@ class HomeViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
-                    HomeUiState.Error(e.message?.let { UiText.DynamicString(it) }
-                        ?: UiText.StringResource(R.string.unexpected_error))
+                    HomeUiState.Error(e.toUiError(R.string.unexpected_error))
                 }
             }
         }

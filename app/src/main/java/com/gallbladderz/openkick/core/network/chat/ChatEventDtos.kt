@@ -5,6 +5,9 @@
 
 package com.gallbladderz.openkick.core.network.chat
 
+import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.UiText
+
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -115,20 +118,17 @@ object CentrifugoErrors {
     const val BAD_REQUEST = 107
     const val NOT_AVAILABLE = 108
 
-    /** Human-readable description of a Centrifugo error (restored: v1.4 squash dropped it). */
-    fun describe(code: Int?, message: String?): String {
-        when (code) {
-            INTERNAL_SERVER_ERROR -> return "Ошибка сервера чата"
-            UNAUTHORIZED -> return "Токен недействителен или истёк"
-            UNKNOWN_CHANNEL -> return "Чат не найден"
-            PERMISSION_DENIED -> return "Нет доступа к этому чату"
-            METHOD_NOT_FOUND -> return "Этот метод чата не поддерживается"
-            ALREADY_SUBSCRIBED -> return "Подписка уже существует"
-            LIMIT_EXCEEDED -> return "Превышен лимит подключений к чату"
-            BAD_REQUEST -> return "Неверный запрос к серверу чата"
-            NOT_AVAILABLE -> return "Чат временно недоступен"
-        }
-        return message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера чата"
+    fun describe(code: Int?, message: String?): UiText = when (code) {
+        INTERNAL_SERVER_ERROR -> UiText.StringResource(R.string.chat_server_error)
+        UNAUTHORIZED -> UiText.StringResource(R.string.chat_token_expired)
+        UNKNOWN_CHANNEL -> UiText.StringResource(R.string.chat_channel_not_found)
+        PERMISSION_DENIED -> UiText.StringResource(R.string.chat_permission_denied)
+        METHOD_NOT_FOUND -> UiText.StringResource(R.string.chat_method_not_supported)
+        ALREADY_SUBSCRIBED -> UiText.StringResource(R.string.chat_already_subscribed)
+        LIMIT_EXCEEDED -> UiText.StringResource(R.string.chat_connection_limit)
+        BAD_REQUEST -> UiText.StringResource(R.string.chat_bad_request)
+        NOT_AVAILABLE -> UiText.StringResource(R.string.chat_unavailable)
+        else -> message?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+            ?: UiText.StringResource(R.string.chat_server_error)
     }
-
 }

@@ -5,7 +5,7 @@
 
 package com.gallbladderz.openkick
 
-import com.gallbladderz.openkick.core.network.dto.profile.VideoPlaybackResponse
+import com.gallbladderz.openkick.core.network.dto.VideoPlaybackResponse
 import com.gallbladderz.openkick.features.profile.toDomain
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals

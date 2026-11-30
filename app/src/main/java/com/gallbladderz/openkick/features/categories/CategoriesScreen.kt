@@ -57,7 +57,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gallbladderz.openkick.R
 import org.koin.androidx.compose.koinViewModel
-import java.util.Locale
+import com.gallbladderz.openkick.core.ui.utils.formatViews
 
 @Composable
 fun CategoriesRoute(
@@ -69,9 +69,9 @@ fun CategoriesRoute(
     val followedSlugs by viewModel.followedSlugs.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshFollowedCategories() }
     val context = LocalContext.current
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, context) {
         viewModel.followErrors.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, message.asString(context), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -175,7 +175,7 @@ fun CategoryCard(
                 model = ImageRequest.Builder(context)
                     .data(category.bannerUrl)
                     .build(),
-                contentDescription = category.name,
+                contentDescription = category.name.ifBlank { stringResource(R.string.untitled) },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -226,7 +226,7 @@ fun CategoryCard(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = category.name,
+            text = category.name.ifBlank { stringResource(R.string.untitled) },
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
@@ -262,10 +262,5 @@ fun CategoryCard(
     }
 }
 
-fun formatViewers(count: Int): String {
-    return when {
-        count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
-        count >= 1_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0).replace(".0K", "K")
-        else -> count.toString()
-    }
-}
+@Composable
+fun formatViewers(count: Int): String = formatViews(count, trimWholeThousands = true)

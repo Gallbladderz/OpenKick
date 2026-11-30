@@ -6,8 +6,8 @@
 package com.gallbladderz.openkick.core.network.api
 
 import com.gallbladderz.openkick.core.network.KickApiConstants
-import com.gallbladderz.openkick.core.network.dto.realtime.RealtimeConnectionRequest
-import com.gallbladderz.openkick.core.network.dto.realtime.RealtimeConnectionResponse
+import com.gallbladderz.openkick.core.network.dto.RealtimeConnectionRequest
+import com.gallbladderz.openkick.core.network.dto.RealtimeConnectionResponse
 import retrofit2.http.Body
 import retrofit2.http.POST
 

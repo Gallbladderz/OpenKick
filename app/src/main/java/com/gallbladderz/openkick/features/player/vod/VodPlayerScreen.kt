@@ -17,7 +17,7 @@ import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.player.PlayerExpandedState
 import com.gallbladderz.openkick.features.downloads.DownloadSource
 import com.gallbladderz.openkick.features.downloads.VodDownloadAction
-import com.gallbladderz.openkick.features.player.components.ChatReplayPanel
+import com.gallbladderz.openkick.features.player.components.chat.ChatReplayPanel
 import com.gallbladderz.openkick.features.player.components.RecordedFollowButton
 import com.gallbladderz.openkick.features.player.components.RecordedInfoPanel
 import com.gallbladderz.openkick.features.player.components.RecordedPlayerPlaceholder

@@ -10,6 +10,16 @@ import java.util.Locale
 
 internal data class KickWebLink(val url: String, val destination: KickLinkDestination?)
 
+internal const val OpenLiveNotificationAction = "com.gallbladderz.openkick.action.OPEN_LIVE"
+
+internal fun parseLiveNotificationLink(url: String): KickWebLink? {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return null
+    if (uri.scheme != "openkick" || uri.rawAuthority != "live") return null
+    val slug = uri.rawPath.orEmpty().removePrefix("/")
+    if (!slugPattern.matches(slug)) return null
+    return KickWebLink(url, LiveStreamDestination(slug))
+}
+
 internal fun parseKickWebLink(url: String): KickWebLink? {
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     val defaultPort = when (uri.scheme?.lowercase(Locale.ROOT)) {

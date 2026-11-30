@@ -11,7 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import com.gallbladderz.openkick.BuildConfig
 import com.gallbladderz.openkick.core.network.api.OAuthApi
-import com.gallbladderz.openkick.core.network.dto.auth.OAuthTokenResponse
+import com.gallbladderz.openkick.core.network.dto.OAuthTokenResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

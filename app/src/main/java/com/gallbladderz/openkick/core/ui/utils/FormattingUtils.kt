@@ -7,10 +7,19 @@
 
 package com.gallbladderz.openkick.core.ui.utils
 
-fun formatViews(views: Int): String {
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.gallbladderz.openkick.R
+import kotlin.math.roundToInt
+
+@Composable
+fun formatViews(views: Int, trimWholeThousands: Boolean = false): String {
+    val tenthsOfThousands = (views / 100.0).roundToInt()
     return when {
-        views >= 1_000_000 -> String.format("%.1fM", views / 1_000_000.0)
-        views >= 1_000 -> String.format("%.1fK", views / 1_000.0)
+        views >= 1_000_000 -> stringResource(R.string.viewers_millions, views / 1_000_000.0)
+        views >= 1_000 && trimWholeThousands && tenthsOfThousands % 10 == 0 ->
+            stringResource(R.string.viewers_whole_thousands, tenthsOfThousands / 10)
+        views >= 1_000 -> stringResource(R.string.viewers_thousands, views / 1_000.0)
         else -> views.toString()
     }
 }

@@ -6,7 +6,7 @@
 package com.gallbladderz.openkick
 
 import com.gallbladderz.openkick.core.auth.AppMode
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedCategory
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedCategory
 import com.gallbladderz.openkick.features.following.visibleCategories
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json

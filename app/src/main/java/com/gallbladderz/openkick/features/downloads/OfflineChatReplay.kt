@@ -22,13 +22,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Legacy single chat file (v1 downloads); chunked downloads use chat-XXXX.json instead. */
 const val OFFLINE_CHAT_FILE_NAME = "chat.json"
 
-/** Manifest written next to the chat chunks; records per-interval coverage. */
 const val OFFLINE_CHAT_MANIFEST_FILE_NAME = "chat-manifest.json"
 
-/** Maximum chat range fetched at download time (24h guard against runaway API calls). */
 const val MAX_OFFLINE_CHAT_RANGE_MS = 24L * 60L * 60L * 1000L
 
 private val offlineChatJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -50,7 +47,6 @@ data class StoredReply(
 
 @Serializable
 data class StoredChatMessage(
-    /** Milliseconds from the start of the *downloaded* video (0 = video start). */
     val offsetMs: Long,
     val id: String,
     val sender: String,
@@ -67,7 +63,6 @@ data class StoredChatReplay(
     val messages: List<StoredChatMessage> = emptyList()
 )
 
-/** Coverage of a saved playback interval. */
 enum class ChatIntervalStatus { COMPLETE, TRUNCATED, FAILED, MISSING }
 
 @Serializable
@@ -76,17 +71,10 @@ data class StoredChatInterval(
     val startMs: Long,
     val endMs: Long,
     val messageCount: Int = 0,
-    /** True when the 2000-message cap cut this hour short. */
     val truncated: Boolean = false,
-    /** COMPLETE, TRUNCATED, FAILED or MISSING. */
     val status: String = ChatIntervalStatus.COMPLETE.name
 )
 
-/**
- * Manifest for a chunked offline chat download. Written next to the chunks
- * after every chunk completes, so a cancelled or failed chat download still
- * leaves an accurate record of what was saved.
- */
 @Serializable
 data class StoredChatManifest(
     val version: Int = 2,
@@ -94,7 +82,6 @@ data class StoredChatManifest(
     val startedAtEpochMs: Long? = null,
     val rangeStartMs: Long = 0L,
     val rangeEndMs: Long = 0L,
-    /** Ms the first saved HLS segment starts before the requested trim start. */
     val trimOffsetMs: Long = 0L,
     val intervals: List<StoredChatInterval> = emptyList()
 )
@@ -137,7 +124,6 @@ fun offlineChatFile(directory: File): File = File(directory, OFFLINE_CHAT_FILE_N
 fun offlineChatManifestFile(directory: File): File = File(directory, OFFLINE_CHAT_MANIFEST_FILE_NAME)
 fun offlineChatFileForVideo(videoFile: File): File? = videoFile.parentFile?.let { offlineChatFile(it) }
 
-/** File name of a chunk, e.g. `chat-0000.json` for the first hour. */
 fun offlineChatChunkFileName(chunkIndex: Int): String = "chat-${chunkIndex.toString().padStart(4, '0')}.json"
 
 fun offlineChatChunkFile(directory: File, chunkIndex: Int): File {
@@ -148,14 +134,9 @@ fun offlineChatChunkFile(directory: File, chunkIndex: Int): File {
 
 private val chunkFileRegex = Regex("""chat-(\p{Nd}{4})\.json""")
 
-/** Chunk index encoded in a chunk file name, or null for any other file. */
 fun offlineChatChunkIndexForFile(file: File): Int? =
     chunkFileRegex.matchEntire(file.name)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-/**
- * True for every file that belongs to the offline chat (chunks, legacy file
- * and manifest). These files must never leave the device in a share/export.
- */
 fun isOfflineChatFile(fileName: String): Boolean =
     fileName == OFFLINE_CHAT_FILE_NAME ||
         fileName == OFFLINE_CHAT_MANIFEST_FILE_NAME ||

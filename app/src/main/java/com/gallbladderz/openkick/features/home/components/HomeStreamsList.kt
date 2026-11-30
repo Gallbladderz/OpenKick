@@ -56,7 +56,7 @@ fun LazyListScope.homeStreamsList(
     if (isGridMode) {
         val streamRows = feedStreams.chunked(2)
 
-        itemsIndexed(streamRows) { _, rowItems ->
+        itemsIndexed(streamRows, key = { _, row -> "stream-row:${row.first().id}" }) { _, rowItems ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -69,7 +69,8 @@ fun LazyListScope.homeStreamsList(
                     onClick = {
                         onStreamClick(rowItems[0].streamerName)
                     },
-                    onProfileClick = { onProfileClick(rowItems[0].streamerName) }
+                    onProfileClick = { onProfileClick(rowItems[0].streamerName) },
+                    showChannelDetails = true
                 )
 
                 if (rowItems.size > 1) {
@@ -79,7 +80,8 @@ fun LazyListScope.homeStreamsList(
                         onClick = {
                             onStreamClick(rowItems[1].streamerName)
                         },
-                        onProfileClick = { onProfileClick(rowItems[1].streamerName) }
+                        onProfileClick = { onProfileClick(rowItems[1].streamerName) },
+                        showChannelDetails = true
                     )
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -98,7 +100,8 @@ fun LazyListScope.homeStreamsList(
                 onClick = {
                     onStreamClick(stream.streamerName)
                 },
-                onProfileClick = { onProfileClick(stream.streamerName) }
+                onProfileClick = { onProfileClick(stream.streamerName) },
+                showChannelDetails = true
             )
         }
     }

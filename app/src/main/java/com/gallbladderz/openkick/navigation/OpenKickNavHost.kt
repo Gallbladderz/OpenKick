@@ -48,6 +48,8 @@ fun OpenKickNavHost(navController: NavHostController) {
         languageSettingsScreen(navController)
         notificationSettingsScreen(navController)
         downloadsScreen(navController)
+        rewardsScreen(navController)
+        dropsScreen(navController)
         allFollowsScreen(navController)
         streamerProfileScreen(navController)
         contentSettingsScreen(navController)

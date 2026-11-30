@@ -5,7 +5,7 @@
 
 package com.gallbladderz.openkick.core.network.api
 
-import com.gallbladderz.openkick.core.network.dto.auth.OAuthTokenResponse
+import com.gallbladderz.openkick.core.network.dto.OAuthTokenResponse
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.POST

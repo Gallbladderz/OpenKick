@@ -5,7 +5,7 @@
 
 package com.gallbladderz.openkick.features.following
 
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedChannel
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedChannel
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking

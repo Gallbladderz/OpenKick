@@ -41,7 +41,7 @@ fun LazyListScope.homeClipsList(
 
     val clipRows = clips.chunked(2)
 
-    itemsIndexed(clipRows) { _, rowItems ->
+    itemsIndexed(clipRows, key = { _, row -> "clip-row:${row.first().id}" }) { _, rowItems ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -82,6 +82,9 @@ import com.gallbladderz.openkick.features.player.MiniPlayerWidth
 import com.gallbladderz.openkick.features.player.collapseFraction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.gallbladderz.openkick.features.player.components.controls.CustomPlayerControls
+import com.gallbladderz.openkick.features.player.components.controls.PlayerGestureArea
+import com.gallbladderz.openkick.features.player.components.controls.QualitySelectionSheet
 
 internal data class RecordedPlayback(
     val positionMs: Long,

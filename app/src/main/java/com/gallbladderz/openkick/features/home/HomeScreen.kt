@@ -5,12 +5,10 @@
 
 package com.gallbladderz.openkick.features.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,10 +42,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gallbladderz.openkick.R
+import com.gallbladderz.openkick.core.ui.components.OpenKickTopBarScaffold
+import com.gallbladderz.openkick.core.ui.components.DefaultStreamSort
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.ui.components.KickPullToRefreshBox
 import com.gallbladderz.openkick.core.ui.components.StreamFilterBottomSheet
@@ -74,7 +72,6 @@ fun HomeRoute(
     val langs by viewModel.selectedFilterLanguages.collectAsStateWithLifecycle()
 
     var showFilterSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     HomeScreen(
         state = state,
@@ -89,13 +86,13 @@ fun HomeRoute(
         onClipClick = onClipClick,
         onSearchClick = onSearchClick,
         onFilterClick = { showFilterSheet = true },
+        hasActiveStreamFilters = langs.isNotEmpty() || sort != DefaultStreamSort,
         isGridMode = isGridMode,
         onGridModeChange = { viewModel.setGridMode(it) }
     )
 
     if (showFilterSheet) {
         StreamFilterBottomSheet(
-            sheetState = sheetState,
             currentSort = sort,
             currentLanguages = langs,
             onDismissRequest = { showFilterSheet = false },
@@ -123,7 +120,8 @@ fun HomeScreen(
     onSearchClick: () -> Unit,
     onFilterClick: () -> Unit = {},
     isGridMode: Boolean,
-    onGridModeChange: (Boolean) -> Unit
+    onGridModeChange: (Boolean) -> Unit,
+    hasActiveStreamFilters: Boolean = false
 ) {
     val defaultFilter = stringResource(R.string.filter_all)
     var selectedFilter by remember { mutableStateOf(defaultFilter) }
@@ -143,123 +141,107 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.primary
-            )
+    OpenKickTopBarScaffold(
+        title = stringResource(R.string.app_name),
+        titleColor = MaterialTheme.colorScheme.primary,
+        actions = {
             IconButton(onClick = onSearchClick) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = stringResource(R.string.search),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
             }
         }
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(with(density) { (filterChipsMaxHeightPx + filterChipsHeightOffset).toDp() })
+                    .clipToBounds(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                HomeFilterChipsRow(
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = { selectedFilter = it },
+                    isGridMode = isGridMode,
+                    onGridModeChange = { onGridModeChange(it) },
+                    onFilterClick = onFilterClick,
+                    hasActiveStreamFilters = hasActiveStreamFilters
+                )
+            }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(with(density) { (filterChipsMaxHeightPx + filterChipsHeightOffset).toDp() })
-                .clipToBounds(),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            HomeFilterChipsRow(
-                selectedFilter = selectedFilter,
-                onFilterSelected = { selectedFilter = it },
-                isGridMode = isGridMode,
-                onGridModeChange = { onGridModeChange(it) },
-                onFilterClick = onFilterClick
-            )
-        }
+            KickPullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .nestedScroll(nestedScrollConnection)
+            ) {
+                if (selectedFilter == stringResource(R.string.filter_categories)) {
+                    com.gallbladderz.openkick.features.categories.CategoriesRoute(onCategoryClick = onCategoryClick)
+                } else {
+                    when (val uiState = state) {
+                        is HomeUiState.Loading -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.align(Alignment.Center),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
 
-        KickPullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clipToBounds()
-                .nestedScroll(nestedScrollConnection)
-        ) {
-            if (selectedFilter == stringResource(R.string.filter_categories)) {
-                com.gallbladderz.openkick.features.categories.CategoriesRoute(onCategoryClick = onCategoryClick)
-            } else {
-                when (val uiState = state) {
-                    is HomeUiState.Loading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.Center),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                        is HomeUiState.Success -> {
+                            val clipsFilter = stringResource(R.string.filter_clips)
+                            val liveFilter = stringResource(R.string.live)
+                            val listState = rememberSaveable(
+                                selectedFilter,
+                                saver = LazyListState.Saver
+                            ) { LazyListState() }
 
-                    is HomeUiState.Success -> {
-                        val clipsFilter = stringResource(R.string.filter_clips)
-                        val liveFilter = stringResource(R.string.live)
-                        val listState = rememberSaveable(
-                            selectedFilter,
-                            saver = LazyListState.Saver
-                        ) { LazyListState() }
-
-                        LaunchedEffect(listState, selectedFilter) {
-                            snapshotFlow {
-                                val layout = listState.layoutInfo
-                                layout.visibleItemsInfo.lastOrNull()?.index to layout.totalItemsCount
-                            }.collect { (lastVisible, totalItems) ->
-                                if (lastVisible != null && lastVisible >= totalItems - 2) {
-                                    if (selectedFilter == clipsFilter) {
-                                        if (totalItems > 3) onLoadMoreClips()
-                                    } else {
-                                        onLoadMoreStreams()
+                            LaunchedEffect(listState, selectedFilter) {
+                                snapshotFlow {
+                                    val layout = listState.layoutInfo
+                                    layout.visibleItemsInfo.lastOrNull()?.index to layout.totalItemsCount
+                                }.collect { (lastVisible, totalItems) ->
+                                    if (lastVisible != null && lastVisible >= totalItems - 2) {
+                                        if (selectedFilter == clipsFilter) {
+                                            if (totalItems > 3) onLoadMoreClips()
+                                        } else {
+                                            onLoadMoreStreams()
+                                        }
                                     }
+                                }
+                            }
+
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (selectedFilter == clipsFilter) {
+                                    homeClipsList(
+                                        clips = uiState.clips,
+                                        onClipClick = onClipClick,
+                                        onProfileClick = onProfileClick
+                                    )
+                                } else {
+                                    homeStreamsList(
+                                        streams = uiState.streams,
+                                        isGridMode = isGridMode,
+                                        liveFilterText = liveFilter,
+                                        onStreamClick = onStreamClick,
+                                        onProfileClick = onProfileClick
+                                    )
                                 }
                             }
                         }
 
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (selectedFilter == clipsFilter) {
-                                homeClipsList(
-                                    clips = uiState.clips,
-                                    onClipClick = onClipClick,
-                                    onProfileClick = onProfileClick
-                                )
-                            } else {
-                                homeStreamsList(
-                                    streams = uiState.streams,
-                                    isGridMode = isGridMode,
-                                    liveFilterText = liveFilter,
-                                    onStreamClick = onStreamClick,
-                                    onProfileClick = onProfileClick
-                                )
+                        is HomeUiState.Error -> {
+                            Button(
+                                onClick = { onFetchHomeData() },
+                                modifier = Modifier.align(Alignment.Center)
+                            ) {
+                                Text(stringResource(R.string.retry))
                             }
-                        }
-                    }
-
-                    is HomeUiState.Error -> {
-                        Button(
-                            onClick = { onFetchHomeData() },
-                            modifier = Modifier.align(Alignment.Center)
-                        ) {
-                            Text(stringResource(R.string.retry))
                         }
                     }
                 }

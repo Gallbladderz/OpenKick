@@ -5,10 +5,14 @@
 
 package com.gallbladderz.openkick.core.network
 
+import com.gallbladderz.openkick.core.auth.AppMode
 import com.gallbladderz.openkick.core.auth.OAuthManager
 import com.gallbladderz.openkick.core.auth.SessionManager
+import java.io.IOException
 import okhttp3.Interceptor
 import okhttp3.Response
+
+internal data class KickSessionGeneration(val value: Long)
 
 class AuthInterceptor(
     private val sessionManager: SessionManager,
@@ -26,20 +30,27 @@ class AuthInterceptor(
         }
 
         val builder = request.newBuilder()
-            .header("User-Agent", sessionManager.userAgent())
             .header("Accept", "application/json")
             .header("Origin", "https://kick.com")
             .header("Referer", "https://kick.com/")
 
-        sessionManager.tokens()?.accessToken?.takeIf { it.isNotBlank() }?.let {
-            builder.header("Authorization", "Bearer $it")
-        }
+        synchronized(sessionManager) {
+            request.tag(KickSessionGeneration::class.java)?.let { expected ->
+                if (sessionManager.mode.value != AppMode.AUTHENTICATED ||
+                    sessionManager.sessionGeneration.value != expected.value
+                ) throw IOException("Kick session changed")
+            }
 
-        sessionManager.xsrfToken()?.takeIf { it.isNotBlank() }?.let {
-            builder.header("X-XSRF-TOKEN", it)
-        }
-        sessionManager.cookies()?.takeIf { it.isNotBlank() }?.let {
-            builder.header("Cookie", it)
+            builder.header("User-Agent", sessionManager.userAgent())
+            sessionManager.tokens()?.accessToken?.takeIf { it.isNotBlank() }?.let {
+                builder.header("Authorization", "Bearer $it")
+            }
+            sessionManager.xsrfToken()?.takeIf { it.isNotBlank() }?.let {
+                builder.header("X-XSRF-TOKEN", it)
+            }
+            sessionManager.cookies()?.takeIf { it.isNotBlank() }?.let {
+                builder.header("Cookie", it)
+            }
         }
 
         return chain.proceed(builder.build())

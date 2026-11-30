@@ -11,9 +11,9 @@ package com.gallbladderz.openkick.features.search
 import com.gallbladderz.openkick.core.domain.DomainError
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.core.network.dto.search.SearchCategoryDto
-import com.gallbladderz.openkick.core.network.dto.search.SearchChannelDto
-import com.gallbladderz.openkick.core.network.dto.search.SearchLivestreamDto
+import com.gallbladderz.openkick.core.network.dto.SearchCategoryDto
+import com.gallbladderz.openkick.core.network.dto.SearchChannelDto
+import com.gallbladderz.openkick.core.network.dto.SearchLivestreamDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

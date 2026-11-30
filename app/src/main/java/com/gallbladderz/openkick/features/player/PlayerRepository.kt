@@ -15,7 +15,7 @@ import com.gallbladderz.openkick.core.domain.model.ChannelLink
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
 import com.gallbladderz.openkick.core.network.dto.player.ChannelStreamInfoResponse
-import com.gallbladderz.openkick.core.network.dto.profile.VideoItemDto
+import com.gallbladderz.openkick.core.network.dto.VideoItemDto
 import com.gallbladderz.openkick.features.player.models.LiveStreamArchive
 import com.gallbladderz.openkick.features.player.models.StreamInfo
 import kotlinx.coroutines.CancellationException
@@ -105,7 +105,7 @@ fun ChannelStreamInfoResponse.toDomain(
     val chatroomId = (chatroom?.id ?: this.chatroom?.id ?: this.chatroom_id)?.toString()
     val avatar = this.user?.profile_pic?.replace("\\/", "/") ?: ""
     val viewers = this.livestream?.viewer_count ?: 0
-    val title = this.livestream?.session_title ?: "Stream"
+    val title = this.livestream?.session_title.orEmpty()
     val categoryName = this.livestream?.category?.name ?: this.recent_categories.firstOrNull()?.name
     val categorySlug = this.livestream?.category?.slug ?: this.recent_categories.firstOrNull()?.slug
     val subscriberBadges = subscriber_badges.mapNotNull { badge ->

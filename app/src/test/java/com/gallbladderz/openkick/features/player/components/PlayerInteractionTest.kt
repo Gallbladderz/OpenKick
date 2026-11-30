@@ -8,6 +8,10 @@ package com.gallbladderz.openkick.features.player.components
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.gallbladderz.openkick.features.player.components.chat.draftEmotes
+import com.gallbladderz.openkick.features.player.components.controls.PlayerGestureZone
+import com.gallbladderz.openkick.features.player.components.controls.playerGestureZone
+import com.gallbladderz.openkick.features.player.components.controls.volumeBoostMillibels
 
 class PlayerInteractionTest {
     @Test

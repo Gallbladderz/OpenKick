@@ -13,6 +13,7 @@ import com.gallbladderz.openkick.core.auth.SessionManager
 import com.gallbladderz.openkick.core.data.local.FollowType
 import com.gallbladderz.openkick.core.data.local.FollowedEntity
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,11 +103,9 @@ class FollowingViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loadError = e.message?.let { message -> UiText.DynamicString(message) }
-                    ?: UiText.StringResource(R.string.could_not_load_subscriptions)
-                _uiState.value = FollowingUiState.Error(
-                    loadError ?: UiText.StringResource(R.string.could_not_load_subscriptions)
-                )
+                val message = e.toUiError(R.string.change_follow_error)
+                loadError = message
+                _uiState.value = FollowingUiState.Error(message)
             }
         }
     }
@@ -238,11 +237,9 @@ class FollowingViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                loadError = e.message?.let { message -> UiText.DynamicString(message) }
-                    ?: UiText.StringResource(R.string.could_not_load_subscriptions)
-                _uiState.value = FollowingUiState.Error(
-                    loadError ?: UiText.StringResource(R.string.could_not_load_subscriptions)
-                )
+                val message = e.toUiError(R.string.could_not_load_subscriptions)
+                loadError = message
+                _uiState.value = FollowingUiState.Error(message)
             } finally {
                 if (syncJob === coroutineContext[Job]) _isRefreshing.value = false
             }

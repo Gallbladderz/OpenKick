@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import com.gallbladderz.openkick.features.following.FollowingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ class CategoriesViewModel(
 
     private val _uiState = MutableStateFlow<CategoriesUiState>(CategoriesUiState.Loading)
     val uiState = _uiState.asStateFlow()
-    val followErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val followErrors = MutableSharedFlow<UiText>(extraBufferCapacity = 1)
 
     private var currentPage = 1
     private var isLoadingMore = false
@@ -61,7 +62,7 @@ class CategoriesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                followErrors.tryEmit(e.message ?: "Could not update category")
+                followErrors.tryEmit(UiText.StringResource(R.string.update_category_error))
             }
         }
     }
@@ -73,7 +74,7 @@ class CategoriesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                followErrors.tryEmit(e.message ?: "Could not load followed categories")
+                followErrors.tryEmit(UiText.StringResource(R.string.load_followed_categories_error))
             }
         }
     }
@@ -96,10 +97,7 @@ class CategoriesViewModel(
                     }
                 }.onFailure { exception ->
                     _uiState.update {
-                        CategoriesUiState.Error(
-                            exception.message?.let { UiText.DynamicString(it) }
-                                ?: UiText.StringResource(R.string.network_error)
-                        )
+                        CategoriesUiState.Error(exception.toUiError())
                     }
                 }
             }

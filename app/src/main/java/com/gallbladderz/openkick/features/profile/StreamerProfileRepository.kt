@@ -17,9 +17,9 @@ import com.gallbladderz.openkick.core.domain.model.ChannelLink
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1Response
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1User
-import com.gallbladderz.openkick.core.network.dto.profile.VideoItemDto
+import com.gallbladderz.openkick.core.network.dto.ChannelV1Response
+import com.gallbladderz.openkick.core.network.dto.ChannelV1User
+import com.gallbladderz.openkick.core.network.dto.VideoItemDto
 import com.gallbladderz.openkick.core.ui.utils.formatTime
 import com.gallbladderz.openkick.core.ui.utils.formatVideoDuration
 import java.time.Instant
@@ -98,7 +98,7 @@ class StreamerProfileRepository(
                 if (profileInfo != null) {
                     Result.success(profileInfo)
                 } else {
-                    Result.failure(DomainError.ApiError("No channel ID"))
+                    Result.failure(DomainError.MissingChannelId())
                 }
             }
         } catch (e: CancellationException) {
@@ -162,7 +162,7 @@ class StreamerProfileRepository(
                 }
                 val playbackUrl = sequenceOf(response.source, response.playbackUrl, response.videoUrl, response.url)
                     .filterNotNull().firstOrNull { it.isNotBlank() }
-                    ?: return@withContext Result.failure(DomainError.ApiError("No playback URL in response"))
+                    ?: return@withContext Result.failure(DomainError.MissingPlaybackUrl())
                 val stream = response.livestream
                 val channelSlug = cached?.channelSlug?.takeIf { it.isNotBlank() }
                     ?: stream?.channel?.slug.orEmpty()
@@ -200,10 +200,10 @@ class StreamerProfileRepository(
 
     private suspend fun fetchWebVideo(videoId: String, slug: String, defaultTitle: String): VideoUiModel {
         val profile = apiService.getChannelV1(slug)
-        val channelId = profile.id ?: throw DomainError.ApiError("No channel ID")
+        val channelId = profile.id ?: throw DomainError.MissingChannelId()
         val video = apiService.getWebVideoPlayback(channelId, videoId).data
         val recordingUrl = video.recordingUrl?.takeIf { it.isNotBlank() }
-            ?: throw DomainError.ApiError("No playback URL in response")
+            ?: throw DomainError.MissingPlaybackUrl()
         return VideoUiModel(
             id = videoId,
             title = video.title?.takeIf { it.isNotBlank() } ?: defaultTitle,
@@ -276,7 +276,7 @@ fun VideoItemDto.toDomain(): VideoUiModel? {
     if (this.is_live) return null
 
     val videoId = this.video?.uuid ?: this.id?.toString() ?: return null
-    val videoTitle = this.sessionTitle ?: this.title ?: "Без названия"
+    val videoTitle = this.sessionTitle ?: this.title.orEmpty()
     val channelSlug = this.channel?.slug ?: ""
     val channelUsername = this.channel?.username ?: this.channel?.user?.username ?: channelSlug
 

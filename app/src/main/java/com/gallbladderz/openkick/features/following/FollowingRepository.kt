@@ -12,9 +12,10 @@ import com.gallbladderz.openkick.core.data.local.FollowType
 import com.gallbladderz.openkick.core.data.local.FollowedEntity
 import com.gallbladderz.openkick.core.domain.toDomainError
 import com.gallbladderz.openkick.core.network.api.KickApiService
-import com.gallbladderz.openkick.core.network.dto.categories.CategoryDetailsResponse
-import com.gallbladderz.openkick.core.network.dto.following.RemoteFollowedChannel
-import com.gallbladderz.openkick.core.network.dto.profile.ChannelV1Response
+import com.gallbladderz.openkick.core.network.dto.CategoryDetailsResponse
+import com.gallbladderz.openkick.core.network.dto.RemoteFollowedChannel
+import com.gallbladderz.openkick.core.network.dto.ChannelV1Response
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -49,7 +50,7 @@ class FollowingRepository(
                     FollowedEntity(
                         slug = it.slug,
                         type = FollowType.STREAMER,
-                        isLive = it.isLive,
+                        isLive = it.isLive == true,
                         username = it.username.ifBlank { it.slug },
                         avatarUrl = it.profilePic,
                         streamTitle = it.sessionTitle,
@@ -114,6 +115,10 @@ class FollowingRepository(
     }
 
     fun localStreamers(): Flow<List<FollowedEntity>> = local.streamers()
+
+    internal suspend fun refreshFollowedStreamers(generation: Long): List<RemoteFollowedChannel> =
+        refreshMutex.withLock { remote.refresh(generation) }
+
     val isAuthenticated: Boolean get() = session.mode.value == AppMode.AUTHENTICATED
 
     suspend fun saveLocalSnapshot(entity: FollowedEntity) = local.save(entity)
@@ -149,6 +154,8 @@ class FollowingRepository(
             try {
                 val response = apiService.getChannelV1(slug)
                 Result.success(response.toFollowedStreamerDomain(slug))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e.toDomainError())
             }
@@ -159,6 +166,8 @@ class FollowingRepository(
             try {
                 val response = apiService.getCategoryDetails(slug)
                 Result.success(response.toFollowedCategoryDomain(slug))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e.toDomainError())
             }
@@ -170,7 +179,7 @@ fun ChannelV1Response.toFollowedStreamerDomain(slugFallback: String): FollowedSt
     val avatarUrl = this.user?.profilePic ?: ""
 
     return if (this.livestream != null) {
-        val title = this.livestream.sessionTitle ?: "Untitled"
+        val title = this.livestream.sessionTitle.orEmpty()
         val viewers = this.livestream.viewerCount ?: 0
         val categoryName = this.livestream.categories.orEmpty().firstNotNullOfOrNull { category ->
             category.name?.takeIf { it.isNotBlank() }

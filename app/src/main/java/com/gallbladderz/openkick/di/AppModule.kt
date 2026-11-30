@@ -28,6 +28,8 @@ import com.gallbladderz.openkick.core.network.api.FollowingApi
 import com.gallbladderz.openkick.core.network.api.KickApiService
 import com.gallbladderz.openkick.core.network.api.OAuthApi
 import com.gallbladderz.openkick.core.network.api.RealtimeApi
+import com.gallbladderz.openkick.core.network.api.RewardsApi
+import com.gallbladderz.openkick.core.network.api.DropsApi
 import com.gallbladderz.openkick.core.player.PlayerManager
 import com.gallbladderz.openkick.core.player.VodPlaybackProgress
 import com.gallbladderz.openkick.features.categories.CategoriesRepository
@@ -49,9 +51,11 @@ import com.gallbladderz.openkick.features.player.ChatRepository
 import com.gallbladderz.openkick.features.player.ClipPlayerViewModel
 import com.gallbladderz.openkick.features.player.PlayerRepository
 import com.gallbladderz.openkick.features.player.PlayerViewModel
-import com.gallbladderz.openkick.features.profile.MainViewModel
+import com.gallbladderz.openkick.MainViewModel
 import com.gallbladderz.openkick.features.profile.StreamerProfileRepository
 import com.gallbladderz.openkick.features.profile.StreamerProfileViewModel
+import com.gallbladderz.openkick.features.rewards.RewardsViewModel
+import com.gallbladderz.openkick.features.drops.DropsViewModel
 import com.gallbladderz.openkick.features.search.SearchRepository
 import com.gallbladderz.openkick.features.search.SearchViewModel
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -189,6 +193,23 @@ val appModule = module {
     }
 
     single<RealtimeApi> { get<Retrofit>().create(RealtimeApi::class.java) }
+
+    single<Retrofit>(named("kickWebRetrofit")) {
+        val json = Json { ignoreUnknownKeys = true }
+        val client = get<okhttp3.OkHttpClient>(named("authClient")).newBuilder()
+            .followRedirects(false)
+            .retryOnConnectionFailure(false)
+            .build()
+        Retrofit.Builder()
+            .baseUrl("https://web.kick.com/")
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+    }
+    single<RewardsApi> { get<Retrofit>(named("kickWebRetrofit")).create(RewardsApi::class.java) }
+    single<DropsApi> { get<Retrofit>(named("kickWebRetrofit")).create(DropsApi::class.java) }
+    viewModel { RewardsViewModel(get(), get()) }
+    viewModel { DropsViewModel(get(), get()) }
 
     single<com.gallbladderz.openkick.core.data.repository.ClipRepository> {
         com.gallbladderz.openkick.core.data.repository.ClipRepository(

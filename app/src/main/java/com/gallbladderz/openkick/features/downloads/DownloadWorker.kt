@@ -34,12 +34,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/**
- * Downloads the video only. The video is marked COMPLETED (progress 100) as
- * soon as its own download finishes — it no longer waits at 99% for chat.
- * Chat replay is a separate job ([ChatDownloadWorker], enqueued below):
- * cancelling or failing it leaves the completed video untouched.
- */
 @UnstableApi
 internal class DownloadWorker(
     context: Context,
@@ -60,7 +54,8 @@ internal class DownloadWorker(
         try {
             directory.deleteRecursively()
             if (!directory.mkdirs()) throw IOException()
-            setForeground(notification(entry.title, 0))
+            val title = entry.title.ifBlank { applicationContext.getString(R.string.untitled) }
+            setForeground(notification(title, 0))
             val metadata = when (entry.mediaType) {
                 DownloadMediaType.CLIP -> clips.fetchClip(entry.sourceId).getOrThrow().let {
                     DownloadMetadata(
@@ -83,7 +78,7 @@ internal class DownloadWorker(
                     throw CancellationException()
                 }
                 lastProgress = progress
-                setForeground(notification(entry.title, progress))
+                setForeground(notification(title, progress))
             }
             val range = media.replayRange ?: offlineChatRangeMs(
                 entry.startSec, entry.endSec, entry.durationSec ?: metadata.durationSec
@@ -117,8 +112,6 @@ internal class DownloadWorker(
         } finally {
             withContext(NonCancellable) {
                 val persisted = dao.get(entryId)
-                // Only a failed/cancelled video loses its directory. A
-                // completed video is never deleted because of chat.
                 if (persisted?.workId != workId || persisted.status != DownloadStatus.COMPLETED) {
                     directory.deleteRecursively()
                 }

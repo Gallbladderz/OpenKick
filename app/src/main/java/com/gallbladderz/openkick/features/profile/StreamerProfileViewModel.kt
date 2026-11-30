@@ -12,13 +12,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gallbladderz.openkick.R
 import com.gallbladderz.openkick.core.data.repository.ClipRepository
-import com.gallbladderz.openkick.core.domain.DomainError
 import com.gallbladderz.openkick.core.domain.model.ChannelLink
 import com.gallbladderz.openkick.core.domain.model.ClipUiModel
 import com.gallbladderz.openkick.core.ui.UiText
+import com.gallbladderz.openkick.core.ui.toUiError
 import com.gallbladderz.openkick.features.following.FollowingRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -52,6 +55,9 @@ class StreamerProfileViewModel(
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
+
+    private val _followErrors = MutableSharedFlow<Exception>()
+    internal val followErrors = _followErrors.asSharedFlow()
 
     private var currentSlug: String? = null
 
@@ -117,12 +123,7 @@ class StreamerProfileViewModel(
             if (_uiState.value is ProfileUiState.Loading) {
                 _uiState.update {
                     ProfileUiState.Error(
-                        profileResult.exceptionOrNull()
-                            ?.let {
-                                if (it is DomainError) UiText.DynamicString(
-                                    it.message ?: ""
-                                ) else UiText.StringResource(R.string.load_error)
-                            }
+                        profileResult.exceptionOrNull()?.toUiError()
                             ?: UiText.StringResource(R.string.load_error)
                     )
                 }
@@ -137,14 +138,17 @@ class StreamerProfileViewModel(
                 val currentlyFollowing = currentState.isFollowing
                 val slug = currentState.info.slug
 
-                runCatching {
+                try {
                     followingRepository.toggleStreamerFollow(slug, currentlyFollowing)
-                }.onSuccess {
                     _uiState.update { state ->
-                        if (state is ProfileUiState.Success) {
+                        if (state is ProfileUiState.Success && state.info.slug == slug) {
                             state.copy(isFollowing = !currentlyFollowing)
                         } else state
                     }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    _followErrors.emit(error)
                 }
             }
         }

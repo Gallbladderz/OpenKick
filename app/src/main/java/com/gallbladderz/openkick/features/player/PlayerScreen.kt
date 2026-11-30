@@ -83,10 +83,11 @@ import com.gallbladderz.openkick.core.player.VideoQuality
 import com.gallbladderz.openkick.core.ui.utils.DeviceOrientation
 import com.gallbladderz.openkick.core.ui.utils.findActivity
 import com.gallbladderz.openkick.core.ui.utils.rememberDeviceOrientation
-import com.gallbladderz.openkick.features.player.components.SevenTvChat
+import com.gallbladderz.openkick.features.following.FollowErrorNotice
+import com.gallbladderz.openkick.features.player.components.chat.SevenTvChat
 import com.gallbladderz.openkick.features.player.components.PlayerContent
 import com.gallbladderz.openkick.features.player.components.PlayerTabs
-import com.gallbladderz.openkick.features.player.components.QualitySelectionSheet
+import com.gallbladderz.openkick.features.player.components.controls.QualitySelectionSheet
 import com.gallbladderz.openkick.features.player.components.StreamerInfoOverlay
 import com.gallbladderz.openkick.features.player.models.LivePlaybackState
 import kotlinx.coroutines.delay
@@ -114,6 +115,8 @@ fun PlayerRoute(
     val channelLinks by viewModel.channelLinks.collectAsStateWithLifecycle()
     val isFollowed by remember(viewModel, streamerName) { viewModel.isStreamerFollowed(streamerName) }
         .collectAsStateWithLifecycle(initialValue = false)
+
+    FollowErrorNotice(viewModel.followErrors)
 
     val playWhenReady by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
     val playbackState by viewModel.playerManager.playbackState.collectAsStateWithLifecycle()
@@ -515,7 +518,7 @@ fun PlayerScreen(
                         if (uiState is PlayerUiState.Playing) {
                             StreamerInfoOverlay(
                                 streamerName = streamerName,
-                                title = uiState.title,
+                                title = uiState.title.ifBlank { stringResource(R.string.stream_title_fallback) },
                                 avatarUrl = uiState.avatarUrl,
                                 viewers = uiState.viewers,
                                 categoryName = uiState.categoryName ?: "",
@@ -576,7 +579,7 @@ fun PlayerScreen(
         }
 
         if (showChatSettingsSheet) {
-            com.gallbladderz.openkick.features.player.components.ChatSettingsSheet(
+            com.gallbladderz.openkick.features.player.components.chat.ChatSettingsSheet(
                 settings = chatSettings,
                 onSettingsChange = onChatSettingsChange,
                 onDismiss = { showChatSettingsSheet = false }

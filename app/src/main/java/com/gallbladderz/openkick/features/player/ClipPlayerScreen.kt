@@ -18,7 +18,7 @@ import com.gallbladderz.openkick.core.data.local.DownloadMediaType
 import com.gallbladderz.openkick.core.player.PlayerExpandedState
 import com.gallbladderz.openkick.features.downloads.ClipDownloadAction
 import com.gallbladderz.openkick.features.downloads.DownloadSource
-import com.gallbladderz.openkick.features.player.components.ChatReplayPanel
+import com.gallbladderz.openkick.features.player.components.chat.ChatReplayPanel
 import com.gallbladderz.openkick.features.player.components.RecordedFollowButton
 import com.gallbladderz.openkick.features.player.components.RecordedInfoPanel
 import com.gallbladderz.openkick.features.player.components.RecordedPlayerPlaceholder
@@ -49,8 +49,8 @@ internal fun ClipPlayerRoute(
         return
     }
 
-    val slug = clip.streamerName.takeUnless { it == "Anonymous" }.orEmpty()
-    val channelName = clip.streamerDisplayName.ifBlank { slug }
+    val slug = clip.streamerName
+    val channelName = clip.streamerDisplayName.ifBlank { slug.ifBlank { stringResource(R.string.anonymous) } }
     RecordedPlayerScreen(
         clipPlayerViewModel.player,
         dragState = dragState,

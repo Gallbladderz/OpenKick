@@ -177,7 +177,8 @@ class PlayerManager(
         _selectedQuality.update { null }
         _availableQualities.update { emptyList() }
         val mediaItem = MediaItem.Builder().setUri(videoUrl).setMediaMetadata(
-            androidx.media3.common.MediaMetadata.Builder().setTitle(title)
+            androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(title.ifBlank { appContext.getString(R.string.untitled) })
                 .setArtist(streamerName).setArtworkUri(android.net.Uri.parse(avatarUrl))
                 .build()
         ).build()

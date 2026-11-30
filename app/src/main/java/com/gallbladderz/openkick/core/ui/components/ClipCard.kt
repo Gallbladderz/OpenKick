@@ -73,7 +73,10 @@ fun ClipCard(
                 onLongClick = { showMenu = true }
             ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent)
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
 
         Box(modifier = Modifier.fillMaxWidth()) {

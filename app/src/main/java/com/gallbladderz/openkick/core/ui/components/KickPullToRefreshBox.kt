@@ -22,6 +22,7 @@ fun KickPullToRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    indicatorModifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val state = rememberPullToRefreshState()
@@ -40,7 +41,7 @@ fun KickPullToRefreshBox(
             PullToRefreshDefaults.Indicator(
                 state = state,
                 isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).then(indicatorModifier),
                 containerColor = colors.surface,
                 color = if (accentContrast >= 3f) colors.primary else colors.onSurface
             )
