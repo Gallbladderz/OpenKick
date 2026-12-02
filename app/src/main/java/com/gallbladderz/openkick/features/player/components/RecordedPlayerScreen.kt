@@ -8,16 +8,21 @@ package com.gallbladderz.openkick.features.player.components
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -92,6 +98,20 @@ internal data class RecordedPlayback(
     val quality: VideoQuality?
 )
 
+/**
+ * Fraction of the screen width the chat panel takes in fullscreen (landscape),
+ * matching the live player's side panel.
+ */
+internal const val FULLSCREEN_CHAT_WIDTH_FRACTION = 0.35f
+
+/**
+ * Whether the fullscreen layout shows the chat side panel: fullscreen with a
+ * chat source. Portrait keeps the chat below the video instead, and without a
+ * chat source the video stays fullscreen on its own.
+ */
+internal fun shouldShowFullscreenChat(isFullscreen: Boolean, hasChat: Boolean): Boolean =
+    isFullscreen && hasChat
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun RecordedPlayerScreen(
@@ -127,6 +147,10 @@ internal fun RecordedPlayerScreen(
     var failed by remember(player) { mutableStateOf(player.playerError != null) }
     var showControls by remember { mutableStateOf(true) }
     var showQuality by remember { mutableStateOf(false) }
+    // Hidden by default in fullscreen: the user opens it with the chat
+    // button in the controls. Same toggle as the live player, just
+    // starting closed for recorded playback.
+    var isLandscapeChatOpen by remember { mutableStateOf(false) }
     var qualities by remember(player) {
         mutableStateOf(if (offline) emptyList() else player.currentTracks.toVideoQualityOptions(context))
     }
@@ -241,15 +265,24 @@ internal fun RecordedPlayerScreen(
     val videoBackground = androidx.compose.ui.graphics.lerp(
         Color.Black, MaterialTheme.colorScheme.surfaceVariant, fraction
     )
-    Column(recordedFrame(fraction, isFullscreen)) {
-        val expandedVideoHeight = configuration.screenWidthDp.dp * (9f / 16f)
+    // Playback snapshot shared by the portrait column and the fullscreen chat
+    // panel, so chat follows the current position (including seeks) in both.
+    val format = (player as? ExoPlayer)?.videoFormat
+    val quality = selectedQuality ?: qualities.firstOrNull { option ->
+        val track = option.trackIndex?.let { option.trackGroup?.getFormat(it) }
+        track != null && track.height == format?.height && track.frameRate == format.frameRate
+    }
+    val playback = RecordedPlayback(position, duration, quality)
+    val expandedVideoHeight = configuration.screenWidthDp.dp * (9f / 16f)
+
+    @Composable
+    fun VideoArea(modifier: Modifier) {
         PlayerGestureArea(
             player = player,
             fullscreen = isFullscreen,
             enabled = fraction < 0.1f && dragState.settledValue == PlayerExpandedState.EXPANDED,
             onToggleFullscreen = toggleFullscreen,
-            modifier = (if (isFullscreen) Modifier.fillMaxSize()
-            else Modifier.fillMaxWidth().height(lerp(expandedVideoHeight, MiniPlayerHeight, fraction)))
+            modifier = modifier
                 .background(videoBackground)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     if (dragState.settledValue == PlayerExpandedState.MINI) expand()
@@ -285,6 +318,8 @@ internal fun RecordedPlayerScreen(
                     onFullscreen = toggleFullscreen,
                     onSettings = if (offline) null else { { showQuality = true } },
                     onBack = { if (isFullscreen) toggleFullscreen() else onBack() },
+                    onToggleChat = { isLandscapeChatOpen = !isLandscapeChatOpen },
+                    showChatToggle = chat != null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -300,20 +335,52 @@ internal fun RecordedPlayerScreen(
                 miniPlayerWidth = MiniPlayerWidth
             )
         }
-        if (!isFullscreen && fraction < 0.5f) {
-            val format = (player as? ExoPlayer)?.videoFormat
-            val quality = selectedQuality ?: qualities.firstOrNull { option ->
-                val track = option.trackIndex?.let { option.trackGroup?.getFormat(it) }
-                track != null && track.height == format?.height && track.frameRate == format.frameRate
+    }
+
+    Column(recordedFrame(fraction, isFullscreen)) {
+        if (shouldShowFullscreenChat(isFullscreen, chat != null)) {
+            // Fullscreen (landscape): video and chat side by side, like the
+            // live player. The same chat lambda is reused, so offline chat
+            // replay, online VOD chat and clip chat all show here.
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    VideoArea(Modifier.fillMaxSize())
+                }
+                AnimatedVisibility(
+                    visible = isLandscapeChatOpen,
+                    enter = expandHorizontally(expandFrom = Alignment.Start),
+                    exit = shrinkHorizontally()
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(FULLSCREEN_CHAT_WIDTH_FRACTION)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures { change, dragAmount ->
+                                    if (dragAmount > 50) {
+                                        isLandscapeChatOpen = false
+                                        change.consume()
+                                    }
+                                }
+                            }
+                    ) {
+                        chat?.invoke(playback, Modifier.fillMaxSize())
+                    }
+                }
             }
-            val playback = RecordedPlayback(position, duration, quality)
-            Column(
-                Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
-                    .graphicsLayer { alpha = (1f - fraction * 2f).coerceIn(0f, 1f) }
-                    .let { if (chat == null) it.verticalScroll(rememberScrollState()) else it }
-            ) {
-                info(playback)
-                chat?.invoke(playback, Modifier.weight(1f))
+        } else {
+            VideoArea(
+                if (isFullscreen) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().height(lerp(expandedVideoHeight, MiniPlayerHeight, fraction))
+            )
+            if (!isFullscreen && fraction < 0.5f) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()
+                        .graphicsLayer { alpha = (1f - fraction * 2f).coerceIn(0f, 1f) }
+                        .let { if (chat == null) it.verticalScroll(rememberScrollState()) else it }
+                ) {
+                    info(playback)
+                    chat?.invoke(playback, Modifier.weight(1f))
+                }
             }
         }
     }

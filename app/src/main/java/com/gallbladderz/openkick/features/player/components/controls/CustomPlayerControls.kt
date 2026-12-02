@@ -64,6 +64,7 @@ fun CustomPlayerControls(
     onSettings: (() -> Unit)?,
     onBack: (() -> Unit)? = null,
     onToggleChat: () -> Unit = {},
+    showChatToggle: Boolean = false,
     livePlayer: Player? = null,
     livePlaybackState: LivePlaybackState = LivePlaybackState(),
     liveTimelineInteractions: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -98,7 +99,7 @@ fun CustomPlayerControls(
                 }
             }
             Box(Modifier.weight(1f))
-            if (isFullscreen && isLive) {
+            if (isFullscreen && (isLive || showChatToggle)) {
                 IconButton(onClick = onToggleChat) {
                     Icon(
                         Icons.AutoMirrored.Filled.Message,
